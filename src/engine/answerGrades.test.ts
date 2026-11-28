@@ -725,6 +725,191 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   }
 }
 
+// ── OWNER BUG 2026-11-28: article tolerance + any-one-meaning acceptance ──
+{
+  // (1) Articles never decide the verdict — in EITHER direction. An answer
+  // differing from the captured gloss only by "the"/"a"/"an" (leading or
+  // inside the phrase) is ACCEPTED with the most-correct form shown.
+  const theConsul: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: cōnsul.",
+    answer: "the consul",
+    acceptableAnswers: ["the consul"],
+    vocabLatin: "cōnsul",
+    sourceGloss: "the consul",
+  };
+  const ga1 = check({ exercise: theConsul, given: "consul", kind: "typed" });
+  ok("bug 11-28: answer without the gloss's 'the' is accepted", ga1.tier === "accepted" && ga1.correct === true, ga1);
+  ok("bug 11-28: article acceptance shows the most-correct form", ga1.mostCorrect === "the consul", ga1);
+  ok("bug 11-28: article acceptance always carries helpful info", !!ga1.helpfulInfo, ga1.helpfulInfo);
+  ok("bug 11-28: article acceptance never earns trivia", ga1.trivia === null, ga1.trivia);
+
+  const bareConsul: GeneratedExercise = {
+    ...theConsul,
+    answer: "consul",
+    acceptableAnswers: ["consul"],
+    sourceGloss: "consul",
+    explanation: '"cōnsul" — consul.',
+  };
+  const ga2 = check({ exercise: bareConsul, given: "the consul", kind: "typed" });
+  ok("bug 11-28: answer with an extra 'the' is accepted", ga2.tier === "accepted" && ga2.correct === true, ga2);
+  ok("bug 11-28: extra-article acceptance shows the bare gloss", ga2.mostCorrect === "consul", ga2);
+
+  const phrase: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: epistula patris.",
+    answer: "a letter from the father",
+    acceptableAnswers: ["a letter from the father"],
+    vocabLatin: "epistula",
+    sourceGloss: "a letter from the father",
+  };
+  const ga3 = check({ exercise: phrase, given: "letter from father", kind: "typed" });
+  ok("bug 11-28: articles inside the phrase stripped both sides", ga3.tier === "accepted" && ga3.correct === true, ga3);
+
+  // The exact printed form (articles included) is still PERFECT.
+  const gp1 = check({ exercise: theConsul, given: "the consul", kind: "typed" });
+  ok("bug 11-28: the exact canonical form stays perfect", gp1.tier === "perfect", gp1.tier);
+
+  // Articles never leak into the LATIN side (E→L direction).
+  const e2l: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: the daughter.",
+    answer: "puellam",
+    acceptableAnswers: ["puellam"],
+    vocabLatin: "puella",
+  };
+  const ga4 = check({ exercise: e2l, given: "puellam", kind: "typed" });
+  ok("bug 11-28: Latin answers untouched — exact form perfect", ga4.tier === "perfect", ga4.tier);
+  const ga5 = check({ exercise: e2l, given: "the puellam", kind: "typed" });
+  ok("bug 11-28: article stripping never applies to Latin answers", ga5.tier === "rejected", ga5.tier);
+
+  // (2) Multi-meaning entries: ANY ONE captured meaning passes as ACCEPTED
+  // (separators "/", ",", ";", " or ", " and "), never demanding the full
+  // string; the helpful info shows the full meaning set.
+  const multi: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give one English meaning of "auctōritās": ___',
+    answer: "power / authority",
+    acceptableAnswers: ["power / authority"],
+    explanation: '"auctōritās" — power / authority.',
+    vocabLatin: "auctōritās",
+    sourceGloss: "power / authority",
+  };
+  const gv1 = check({ exercise: multi, given: "authority", kind: "typed" });
+  ok("bug 11-28: second '/'-variant accepted", gv1.tier === "accepted" && gv1.correct === true, gv1);
+  ok("bug 11-28: variant acceptance shows the full meaning set", (gv1.helpfulInfo ?? "").includes("power / authority"), gv1.helpfulInfo);
+  ok("bug 11-28: variant acceptance shows the most-correct form", gv1.mostCorrect === "power / authority");
+  const gvFull = check({ exercise: multi, given: "power / authority", kind: "typed" });
+  ok("bug 11-28: the full printed gloss stays perfect", gvFull.tier === "perfect", gvFull.tier);
+
+  const comma: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give one English meaning of "terra": ___',
+    answer: "earth, land",
+    acceptableAnswers: ["earth, land"],
+    vocabLatin: "terra",
+    sourceGloss: "earth, land",
+  };
+  const gv2 = check({ exercise: comma, given: "land", kind: "typed" });
+  ok("bug 11-28: ','-variant accepted", gv2.tier === "accepted" && gv2.correct === true, gv2);
+
+  const semi: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give one English meaning of "classis": ___',
+    answer: "fleet; army",
+    acceptableAnswers: ["fleet; army"],
+    vocabLatin: "classis",
+    sourceGloss: "fleet; army",
+  };
+  const gv3 = check({ exercise: semi, given: "army", kind: "typed" });
+  ok("bug 11-28: ';'-variant accepted", gv3.tier === "accepted" && gv3.correct === true, gv3);
+
+  const orGloss: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give one English meaning of "procella": ___',
+    answer: "storm or tempest",
+    acceptableAnswers: ["storm or tempest"],
+    vocabLatin: "procella",
+    sourceGloss: "storm or tempest",
+  };
+  const gv4 = check({ exercise: orGloss, given: "tempest", kind: "typed" });
+  ok("bug 11-28: ' or '-variant accepted", gv4.tier === "accepted" && gv4.correct === true, gv4);
+  ok("bug 11-28: ' or ' acceptance shows the full set", (gv4.helpfulInfo ?? "").includes("storm or tempest"), gv4.helpfulInfo);
+
+  const andGloss: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give one English meaning of "vīrēs": ___',
+    answer: "strength and force",
+    acceptableAnswers: ["strength and force"],
+    vocabLatin: "vīrēs",
+    sourceGloss: "strength and force",
+  };
+  const gv5 = check({ exercise: andGloss, given: "force", kind: "typed" });
+  ok("bug 11-28: ' and '-variant accepted", gv5.tier === "accepted" && gv5.correct === true, gv5);
+
+  // Parenthetical qualifiers refine a captured meaning; they never gate it.
+  const paren: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give one English meaning of "ante": ___',
+    answer: "before (of time or place) / in front of",
+    acceptableAnswers: ["before (of time or place) / in front of"],
+    vocabLatin: "ante",
+    sourceGloss: "before (of time or place) / in front of",
+  };
+  const gv6 = check({ exercise: paren, given: "in front of", kind: "typed" });
+  ok("bug 11-28: second variant past a parenthetical accepted", gv6.tier === "accepted" && gv6.correct === true, gv6);
+  const gv7 = check({ exercise: paren, given: "before", kind: "typed" });
+  ok("bug 11-28: bare headword accepted past its qualifier", gv7.tier === "accepted" && gv7.correct === true, gv7);
+  const gv8 = check({ exercise: paren, given: "of time", kind: "typed" });
+  ok("bug 11-28: a qualifier fragment is still rejected", gv8.tier === "rejected", gv8.tier);
+
+  // The card carries no sourceGloss → the canonical itself tokenizes.
+  const bareMulti: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give one English meaning of "amīcus": ___',
+    answer: "friend, ally",
+    acceptableAnswers: ["friend, ally"],
+    vocabLatin: "amīcus",
+  };
+  const gv9 = check({ exercise: bareMulti, given: "ally", kind: "typed" });
+  ok("bug 11-28: canonical tokenizes when no source gloss is stamped", gv9.tier === "accepted" && gv9.correct === true, gv9);
+
+  // (3) All meanings wrong is still REJECTED — never fabricated.
+  const gw1 = check({ exercise: comma, given: "ground", kind: "typed" });
+  ok("bug 11-28: wrong meaning of a ','-gloss rejected", gw1.tier === "rejected" && gw1.correct === false, gw1);
+  ok("bug 11-28: rejection still carries helpful info", !!gw1.helpfulInfo);
+  ok("bug 11-28: rejection shows the most-correct answer", gw1.mostCorrect === "earth, land");
+  const gw2 = check({ exercise: orGloss, given: "rain", kind: "typed" });
+  ok("bug 11-28: wrong meaning of an ' or '-gloss rejected", gw2.tier === "rejected", gw2.tier);
+  const gw3 = check({ exercise: theConsul, given: "senator", kind: "typed" });
+  ok("bug 11-28: a wrong word is never rescued by article tolerance", gw3.tier === "rejected", gw3.tier);
+
+  // (4) Determinism: same answer + same item → same verdict, note for note.
+  const dChecker = buildGradeChecker({ date: "2026-11-28" });
+  const gd1 = dChecker({ exercise: orGloss, given: "tempest", kind: "typed" });
+  let bugDeterministic = true;
+  for (let i = 0; i < 10; i++) {
+    const g = buildGradeChecker({ date: "2026-11-28" })({
+      exercise: orGloss,
+      given: "tempest",
+      kind: "typed",
+    });
+    if (
+      g.tier !== gd1.tier ||
+      g.helpfulInfo !== gd1.helpfulInfo ||
+      g.mostCorrect !== gd1.mostCorrect
+    )
+      bugDeterministic = false;
+  }
+  ok("bug 11-28: variant verdict deterministic (tier+note+form)", bugDeterministic);
+  const gdA1 = dChecker({ exercise: theConsul, given: "consul", kind: "typed" });
+  const gdA2 = dChecker({ exercise: theConsul, given: "consul", kind: "typed" });
+  ok(
+    "bug 11-28: article verdict deterministic (tier+note)",
+    gdA1.tier === gdA2.tier && gdA1.helpfulInfo === gdA2.helpfulInfo,
+  );
+}
+
 // ── Summary ───────────────────────────────────────────────────────────────
 console.log(`answerGrades.test: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

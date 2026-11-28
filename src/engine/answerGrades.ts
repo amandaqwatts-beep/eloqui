@@ -130,24 +130,73 @@ function hasDiacritics(s: string): boolean {
   return /[\u0300-\u036f]/.test(s.normalize("NFD"));
 }
 
-/** The captured multi-gloss parts of an entry ("power / authority",
- *  "earth, land") — every part is captured data, so each is an honest
- *  acceptance alternate. */
-function glossParts(sourceGloss: string): string[] {
-  return sourceGloss
-    .split(/\s*[/;,]\s*/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-}
-
-/** Leading English infinitive/article stripped ("to love" ≈ "love") — a
- *  normalization nicety for English answers, deterministic both ways. */
-function stripArticle(s: string): string {
-  return s.replace(/^(?:the|a|an|to)\s+/i, "").trim();
+/** English articles stripped — OWNER BUG 2026-11-28: typed translations must
+ *  not turn on the presence or absence of "the"/"a"/"an", in EITHER direction
+ *  (expected gloss vs student answer). Deterministic, both sides: a leading
+ *  article (incl. the infinitive "to") is dropped, then every standalone
+ *  article token anywhere in the phrase is dropped — in captured glosses
+ *  articles never change the meaning ("son of the father" ≈ "son of father");
+ *  possessives and every other word are untouched. */
+function stripEnglishArticles(s: string): string {
+  const bare = s.replace(/^(?:the|a|an|to)\s+/i, "").trim();
+  return bare
+    .split(/\s+/)
+    .filter((t) => !/^(?:the|a|an)$/i.test(t))
+    .join(" ");
 }
 
 function englishKey(s: string): string {
-  return answerKey(stripArticle(s));
+  return answerKey(stripEnglishArticles(s));
+}
+
+/** The captured meaning variants of a gloss ("power / authority",
+ *  "earth, land", "storm or tempest") — OWNER BUG 2026-11-28: a multi-meaning
+ *  entry tokenizes on "/", ",", ";" and the conjunctions " or " / " and "
+ *  into individual acceptable variants. Splits happen at top level only:
+ *  parenthetical qualifiers ("(of time or place)") never split and never
+ *  fork the entry. Captured data only; order preserved; deduped. */
+function glossVariants(gloss: string): string[] {
+  const pieces: string[] = [];
+  let cur = "";
+  let depth = 0;
+  let i = 0;
+  while (i < gloss.length) {
+    const c = gloss[i];
+    if (c === "(") depth++;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    if (depth === 0 && (c === "/" || c === "," || c === ";")) {
+      pieces.push(cur);
+      cur = "";
+      i++;
+      continue;
+    }
+    if (depth === 0 && c === " ") {
+      const m = /^ (?:or|and) /i.exec(gloss.slice(i));
+      if (m) {
+        pieces.push(cur);
+        cur = "";
+        i += m[0].length - 1;
+        continue;
+      }
+    }
+    cur += c;
+    i++;
+  }
+  pieces.push(cur);
+  return pieces
+    .map((p) => p.trim().replace(/\s+/g, " "))
+    .filter((p) => p.length > 0)
+    .filter((p, idx, all) => all.indexOf(p) === idx);
+}
+
+/** The match keys of one captured variant — with its parenthetical qualifier
+ *  and without it: the qualifier refines the captured meaning ("foot (of an
+ *  animal, mountain, etc.)"), it never gates acceptance. */
+function variantKeys(variant: string): string[] {
+  const keys = [englishKey(variant)];
+  const bare = englishKey(variant.replace(/\([^()]*\)/g, " "));
+  if (bare.length > 0 && !keys.includes(bare)) keys.push(bare);
+  return keys;
 }
 
 /** The L→E direction of a generated exercise, read off its own prompt (the
@@ -907,24 +956,34 @@ function matchAnswer(
     if (ka === ki && ki.length > 0) return { tier: "accepted", note: null };
   }
 
-  // Captured multi-gloss alternates from the entry itself (e.g. the book
-  // prints "power / authority"): any captured part — or the full entry —
-  // is a technically-correct English answer.
-  const gloss = (ex as { sourceGloss?: unknown }).sourceGloss;
-  if (isEnglishAnswer(ex) && typeof gloss === "string" && gloss) {
-    const cleaned = gloss.replace(/[{}]/g, "").trim();
-    for (const part of glossParts(cleaned)) {
-      if (englishKey(part) === ki && ki.length > 0) {
+  // Captured multi-meaning variants (owner bug 2026-11-28): the entry's
+  // gloss — canonical AND the captured source gloss — tokenizes into its
+  // captured meanings, and ANY ONE meaning passes as ACCEPTED. The printed
+  // canonical form alone stays PERFECT (matched above, byte-exact). Never
+  // demand the full string; the helpful info always shows the full meaning
+  // set, with the most-correct form on the outcome itself.
+  if (isEnglishAnswer(ex)) {
+    const glossRaw = (ex as { sourceGloss?: unknown }).sourceGloss;
+    const fullSet =
+      typeof glossRaw === "string" && glossRaw.trim()
+        ? glossRaw.replace(/[{}]/g, "").replace(/\s+/g, " ").trim()
+        : canonical.replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
+    const variants = [
+      ...glossVariants(canonical.replace(/[{}]/g, "").replace(/\s+/g, " ").trim()),
+      ...glossVariants(fullSet),
+    ].filter((v, idx, all) => all.indexOf(v) === idx);
+    for (const v of variants) {
+      if (variantKeys(v).includes(ki) && ki.length > 0) {
         return {
           tier: "accepted",
-          note: `Also correct — "${part}" is one of the entry's meanings: ${cleaned}.`,
+          note: `Also correct — "${v}" is one of the entry's meanings: ${fullSet}.`,
         };
       }
     }
-    if (englishKey(cleaned) === ki && ki.length > 0) {
+    if (englishKey(fullSet) === ki && ki.length > 0) {
       return {
         tier: "accepted",
-        note: `Also correct — the entry's full gloss is ${cleaned}.`,
+        note: `Also correct — the entry's full gloss is ${fullSet}.`,
       };
     }
   }
