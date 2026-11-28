@@ -14,6 +14,9 @@
  *     near-miss is still rejected
  *   - trivia only from captured sources; deterministic per (item, date);
  *     daily-seeded rotation; graceful omission when pools carry nothing
+ *   - the seeded b/c mix past ring (a): ring (c) reachable over days with
+ *     (b) armed, (b) still favored ~70/30, ring (a) ties still win outright,
+ *     flagged facts never leak
  *   - determinism gates: no Math.random anywhere in the verdict path
  *
  * Self-contained (no bun:test import) so `tsc --noEmit` stays at its
@@ -31,6 +34,7 @@ import {
 } from "~/engine/answerGrades";
 import type { GeneratedExercise } from "~/engine/fallbackGenerator";
 import latinLessons, { type Lesson } from "~/data/latinLessons";
+import { CULTURE_TEACHING } from "~/data/cultureTeaching";
 import {
   LATIN2_SECTION_VOCAB,
   LATIN2_SECTION_GRAMMAR_REFS,
@@ -446,9 +450,10 @@ const check = buildGradeChecker({ date: "2026-11-22" });
     })(),
   );
 
-  // Integration — ring (b): a section WITHOUT mottoes (part4-l08 carries no
-  // box) still reaches its mapped grammar-index lore through the section's
-  // own GRAMMAR_REFS topics (dīligō — verified untied by tips or keywords).
+  // Integration — the b/c mix past ring (a): a section WITHOUT mottoes
+  // (part4-l08 carries no box) and an item untied by tips or keywords
+  // (dīligō) — the seeded mix draws the section's own GRAMMAR_REFS lore
+  // (ring b, ~70%) or the captured general pool (ring c, otherwise).
   const l8Topics = latin2SectionGrammarTopics("part4-l08");
   ok(
     "part4-l08 resolves its captured GRAMMAR_REFS topics in book order",
@@ -468,14 +473,22 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   const defs = new Set(
     GRAMMAR_INDEX.filter((t) => t.definition).map((t) => t.definition),
   );
+  const capturedGeneral = new Set([
+    ...GENERAL_CULTURE_TRIVIA.map((f) => f.text),
+    ...Object.values(CULTURE_TEACHING).flatMap((bundle) =>
+      bundle.steps
+        .map((s) => s.explanation ?? "")
+        .filter((s) => s.length > 0),
+    ),
+  ]);
   ok("dīligō perfect", gDil.tier === "perfect", gDil.tier);
   ok(
-    "ring (b) supplies a captured grammar-index definition",
-    gDil.trivia !== null && defs.has(gDil.trivia),
+    "the b/c mix supplies captured material — section grammar lore (b) or the general pool (c)",
+    gDil.trivia !== null && (defs.has(gDil.trivia) || capturedGeneral.has(gDil.trivia)),
     gDil.trivia,
   );
   ok(
-    "ring (b) deterministic per (item, date)",
+    "b/c mix deterministic per (item, date)",
     (() => {
       const g2 = b8({ exercise: diligoEx, given: "dīligō", kind: "typed" });
       return g2.trivia === gDil.trivia;
@@ -543,6 +556,173 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   ok("ring (c) merged pool deterministic per (item, date)", deterministic);
   ok("ring (c) pool never empty for an untied item (tranche merged)", poolNeverEmpty);
   ok("tranche facts rotate through the daily-seeded selector", sawTranche);
+}
+
+// ── Seeded b/c mix: ring (c) reachable past a non-empty ring (b) ───────────
+{
+  // QA pass-6: with strict (b)-then-(c) precedence the general culture bank
+  // was unreachable — Book 2 always passes section topics and Book 1 resolves
+  // its own, so (b) never emptied. The fix mixes the two rings past ring (a):
+  // one draw from the existing UTC-day seed, topic-adjacent (b) favored
+  // ~70/30 so relevance dominates while the general bank surfaces regularly.
+
+  // An untied item (no footnote key, no tip tie, no keyword tie) with
+  // ctx.topics supplied — the production shape for both books.
+  const mixTopics = GRAMMAR_INDEX.filter((t) => t.definition).slice(0, 2);
+  ok(
+    "mix context: ring (b) armed with two captured definitions",
+    mixTopics.length === 2 && mixTopics.every((t) => (t.definition ?? "").length > 0),
+    mixTopics.map((t) => t.id),
+  );
+
+  const mixEx: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Give the Latin for 'x': ___",
+    answer: "x",
+  };
+  const bDefs = new Set(mixTopics.map((t) => t.definition as string));
+  const cOnlyDefs = new Set(
+    GRAMMAR_INDEX.filter(
+      (t) => t.definition && !bDefs.has(t.definition),
+    ).map((t) => t.definition as string),
+  );
+  const cultureTexts = new Set([
+    ...GENERAL_CULTURE_TRIVIA.map((f) => f.text),
+    ...Object.values(CULTURE_TEACHING).flatMap((bundle) =>
+      bundle.steps
+        .map((s) => s.explanation ?? "")
+        .filter((s) => s.length > 0),
+    ),
+  ]);
+  const isRingC = (s: string) => cOnlyDefs.has(s) || cultureTexts.has(s);
+  const isRingB = (s: string) => bDefs.has(s);
+
+  const flaggedNeedles = ["Ides of March", "she-wolf", "carpe diem"];
+  let mixDeterministic = true;
+  let mixNonEmpty = true;
+  let noFlaggedLeak = true;
+  let bDays = 0;
+  let cDays = 0;
+  for (let i = 0; i < 240; i++) {
+    const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    const g1 = buildGradeChecker({ date, topics: mixTopics })({
+      exercise: mixEx,
+      given: "x",
+      kind: "typed",
+    });
+    const g2 = buildGradeChecker({ date, topics: mixTopics })({
+      exercise: mixEx,
+      given: "x",
+      kind: "typed",
+    });
+    if (g1.tier !== "perfect") mixNonEmpty = false;
+    if (g1.trivia === null || g1.trivia.length === 0) mixNonEmpty = false;
+    if (g1.trivia !== g2.trivia) mixDeterministic = false;
+    const t = g1.trivia ?? "";
+    if (flaggedNeedles.some((n) => t.includes(n))) noFlaggedLeak = false;
+    if (isRingC(t)) cDays++;
+    else if (isRingB(t)) bDays++;
+  }
+  const bShare = bDays + cDays > 0 ? bDays / (bDays + cDays) : 0;
+  ok("b/c mix: same day → same pick, byte for byte", mixDeterministic);
+  ok("b/c mix: trivia non-empty every day of the sweep", mixNonEmpty);
+  ok(
+    "b/c mix: ring (c) reachable over a multi-day sweep with non-empty (b)",
+    cDays > 0,
+    cDays,
+  );
+  ok(
+    "b/c mix: topic-adjacent (b) still favored — ~70/30, not flipped, not swallowed",
+    bDays > cDays && bShare > 0.55 && bShare < 0.85,
+    [bDays, cDays],
+  );
+  ok(
+    "b/c mix: flagged facts (23, 30, 40) never leak into rotation",
+    noFlaggedLeak,
+  );
+
+  // Ring (a) still wins when present: an item whose tokens tie a captured
+  // tip keeps the (a) pick every day — the seeded b/c mix never fires past
+  // it, even with (b) armed.
+  const norm = (s: string) =>
+    s.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const stripFns = (s: string) =>
+    s.replace(/[\u00b9\u00b2\u00b3\u2070-\u209f]/g, "");
+  const tokenize = (s: string) =>
+    norm(s)
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length > 2);
+  const fnKeys = new Set(
+    Object.keys(FOOTNOTE_TRIVIA).map((k) => norm(stripFns(k))),
+  );
+  // Mirror the bank's ring-(a) sources, in the bank's own build order:
+  // Book-1 teaching tips, then the culture bundles' tips.
+  const bankTips: string[] = [];
+  for (const lesson of latinLessons) {
+    for (const step of lesson.teachingSteps ?? []) {
+      if (step.tip) bankTips.push(step.tip);
+    }
+  }
+  for (const bundle of Object.values(CULTURE_TEACHING)) {
+    for (const step of bundle.steps) {
+      if (step.tip) bankTips.push(step.tip);
+    }
+  }
+  let tieToken: string | null = null;
+  for (const tip of bankTips) {
+    for (const tok of tokenize(tip)) {
+      if (tok.length >= 4 && !fnKeys.has(tok)) {
+        tieToken = tok;
+        break;
+      }
+    }
+    if (tieToken) break;
+  }
+  ok(
+    "ring-(a) context: a captured tip token exists and dodges every footnote key",
+    tieToken !== null,
+    tieToken,
+  );
+  if (tieToken) {
+    const tiedTexts = new Set(
+      bankTips.filter((tip) => tokenize(tip).includes(tieToken)),
+    );
+    ok(
+      "ring-(a) context: the tie is real (tied pool non-empty)",
+      tiedTexts.size > 0,
+      [tieToken, tiedTexts.size],
+    );
+    const tieEx: GeneratedExercise = {
+      type: "fill-in-blank",
+      prompt: `Give one English meaning of "${tieToken}": ___`,
+      answer: tieToken,
+      vocabLatin: tieToken,
+    };
+    let tieDeterministic = true;
+    let tieAlwaysWins = true;
+    for (let i = 0; i < 120; i++) {
+      const date = new Date(Date.UTC(2026, 0, 1 + i))
+        .toISOString()
+        .slice(0, 10);
+      const g1 = buildGradeChecker({ date, topics: mixTopics })({
+        exercise: tieEx,
+        given: tieToken,
+        kind: "typed",
+      });
+      const g2 = buildGradeChecker({ date, topics: mixTopics })({
+        exercise: tieEx,
+        given: tieToken,
+        kind: "typed",
+      });
+      if (g1.trivia !== g2.trivia) tieDeterministic = false;
+      if (g1.trivia === null || !tiedTexts.has(g1.trivia)) tieAlwaysWins = false;
+    }
+    ok("ring (a): same day → same pick", tieDeterministic);
+    ok(
+      "ring (a): the item-tied pick wins every day, even with (b) armed",
+      tieAlwaysWins,
+    );
+  }
 }
 
 // ── Summary ───────────────────────────────────────────────────────────────
