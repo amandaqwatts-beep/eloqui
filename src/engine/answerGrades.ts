@@ -400,8 +400,9 @@ export function latinMottoText(m: LatinMottoFact): string {
 // flagged facts (23, 30, 40 — classical attestations NOT found in the
 // captured bundles) stay out per the never-unsourced rule, kept in the
 // pending block below for a later research pass. Rotation: the pool merges
-// into ring (c) of the daily-seeded selector (pickTrivia) behind rings
-// (a)/(b) — the existing precedence, unchanged.
+// into ring (c) of the daily-seeded selector (pickTrivia), which mixes
+// rings (b)/(c) ~70/30 past ring (a) — the general bank surfaces regularly
+// while topic-adjacent lore still dominates.
 
 export interface GeneralCultureFact {
   /** The fact, verbatim from research/trivia-bank-draft.md. */
@@ -743,7 +744,10 @@ function itemTokens(ex: GeneratedExercise): Set<string> {
  * Trivia for a PERFECT answer — three rings, preferred ring (a); deterministic
  * per (item, date): the daily-seeded rotation, same UTC-date pattern the
  * generators use, so a perfect answer can surface a different fact each
- * session. Returns null only when every pool is empty (omit gracefully).
+ * session. Past ring (a), one seeded draw mixes rings (b) and (c) ~70/30
+ * (topic-adjacent favored) — strict (b)-before-(c) precedence never reached
+ * the general bank, since both books always supply topics. Returns null only
+ * when every pool is empty (omit gracefully).
  */
 function pickTrivia(
   ex: GeneratedExercise,
@@ -820,13 +824,27 @@ function pickTrivia(
   const ringB = [...baseTopics, ...sectionTopics, ...extraTopics]
     .map((t) => fact(t.definition))
     .filter((f) => f.text.length > 0);
-  const b = pickFrom(ringB);
-  if (b) return b;
 
-  // Ring (c) — general enrichment: the curated culture bank, the general
-  // culture bank (research tranche 1: 37 verified facts), and the grammar
-  // index's definitions (verified PD-reference lore).
-  return pickFrom([...bank.generalFacts, ...bank.generalCulture, ...bank.topicDefs]);
+  // Rings (b)/(c) — the seeded b/c mix (QA pass-6): with strict precedence
+  // ring (c) was unreachable, because Book 2 always passes section topics and
+  // Book 1 resolves its own, so (b) was never empty. Past ring (a), one draw
+  // from the existing UTC-day seed picks the ring — topic-adjacent (b)
+  // favored ~70/30, so relevance dominates while the general culture bank
+  // still surfaces regularly. Either ring empty falls back to the other; both
+  // empty omits gracefully.
+  const ringC: TriviaFact[] = [
+    ...bank.generalFacts,
+    ...bank.generalCulture,
+    ...bank.topicDefs,
+  ];
+  if (rng() < 0.7) {
+    const b = pickFrom(ringB);
+    if (b) return b;
+    return pickFrom(ringC);
+  }
+  const c = pickFrom(ringC);
+  if (c) return c;
+  return pickFrom(ringB);
 }
 
 // ── Helpful info (mandatory on accepted/rejected) ──────────────────────────
