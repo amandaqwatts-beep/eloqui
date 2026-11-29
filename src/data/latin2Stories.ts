@@ -1,7 +1,7 @@
 // Verbum — Latin 2 (Henle Second Year Latin, 1943): Path 1 story captures.
 //
 // ⚠️ READING CONTENT, NOT DRILL ANSWERS. Part II's adapted Caesar stories are
-// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–4 ARE
+// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–5 ARE
 // CAPTURED HERE. This file carries the captured story apparatus keyed by the
 // LATIN2_STRUCTURE Part II section ids, following the spine capture pattern
 // (LATIN2_SECTION_EXERCISES / LATIN2_SECTION_VOCAB in data/latin2.ts): keyed
@@ -2323,10 +2323,880 @@ const STORY_4: Latin2Story = {
   ],
 };
 
+/** Story 5's §-refs as printed (fn cites + W-t-R cites, deduped, print order). */
+const STORY_5_GRAMMAR_REFS = [
+  "1024",
+  "665",
+  "675",
+  "443",
+  "870",
+  "567",
+  "729",
+  "878",
+  "741",
+  "572",
+  "695",
+];
+
+/** Story 5's W-t-R headwords (first form of each entry), in book order. */
+const STORY_5_VOCAB_LEMMAS = [
+  "expellō",
+  "hiems",
+  "nātiō",
+  "regiō",
+  "subitus",
+  "Pūblius Crassus",
+  "ōceanus",
+  "praefectus",
+  "complūrēs",
+  "Veneti",
+  "amplus",
+  "ōra maritima",
+  "nāvis",
+  "Britannia",
+  "nāvigō",
+  "cōnsuēvī",
+  "ūsus",
+  "initium",
+  "īdem",
+  "permaneō",
+  "sententia",
+  "aedificō",
+  "annus",
+  "cōnfidō",
+  "adjungō",
+  "arcessō",
+  "difficultās",
+  "suprā",
+  "licet",
+  "rēs novae",
+  "condiciō",
+  "ōdī",
+  "distribuō",
+  "officium",
+  "Quīntus Titūrius Sabinus",
+  "manus",
+  "Decimus Brūtus",
+  "celeritās",
+  "tempestās",
+  "altitūdō",
+  "adjiciō",
+  "accēdō",
+  "saeviō",
+  "vadum",
+  "cōnsistō",
+  "frūstrā",
+  "genus",
+  "ōrnātus",
+  "adversus",
+  "vel",
+  "singulī",
+  "cōnstat",
+  "pugna",
+  "certāmen",
+  "paulō",
+  "lateō",
+  "unde",
+  "propinquus",
+  "mare",
+  "subitō",
+  "opportūnus",
+  "sōl",
+  "occāsus",
+  "aetās",
+  "āmittō",
+];
+
+// ── Story 5 — 5. REVOLT ALONG THE SEACOAST (f.73–89) ─────────────────────
+
+const STORY_5: Latin2Story = {
+  sectionId: "part2-story-5-seacoast",
+  title: "5. REVOLT ALONG THE SEACOAST",
+  folioRange: [73, 89],
+  pages: [
+    {
+      folio: 73,
+      image: "IMG_1210",
+      heads: ["5. REVOLT ALONG THE SEACOAST", "INTRODUCTION"],
+      latin: [
+        {
+          text:
+            "Multīs bellīs cōnfectīs, superātīs Belgīs, expulsīs Germānīs, victīs in Alpibus Sedūnīs,¹ Caesar pācātam esse Galliam existimābat. Itaque, initā hieme, in Illyricum² profectus est, nam eās quoque nātiōnēs adīre et regiōnēs cognōscere volēbat. Subitum autem bellum in Galliā ortum est. Ējus bellī haec fuit causa.",
+          marginalLines: [5],
+          footnoteNos: [1, 2],
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "expellō, expellere, expulī, expulsus",
+          english: "drive out",
+          type: "3, tr.",
+        },
+        { latin: "hiems, hiemis", english: "winter" },
+        { latin: "nātiō, nātiōnis", english: "tribe, people" },
+        { latin: "regiō, regiōnis", english: "quarter, region, territory" },
+        { latin: "subitus, a, um", english: "sudden, unexpected" },
+      ],
+      footnotes: [
+        { no: 1, text: "Sedūnī, Sedūnōrum, the Seduni (sé dū'nī), an Alpine tribe." },
+        {
+          no: 2,
+          text:
+            "Illyricum, ī, Illyricum (ĭ lĭr'ĭ kum), a region along the northeastern coast of the Adriatic Sea, also under Caesar's governorship.",
+        },
+      ],
+      notes: [
+        "English under INTRODUCTION (fire of patriotism; Veneti of Brittany; no turning back; every opponent speedily crushed).",
+      ],
+    },
+    {
+      folio: 74,
+      image: "IMG_1211",
+      notes: [
+        "Map: Gallia — seacoast tribes (Veneti/Andes/Pictones/Santoni/Lexovii/Venelli). Folio-map row only (not re-read this session). No Latin text.",
+      ],
+    },
+    {
+      folio: 75,
+      image: "IMG_1212",
+      latin: [
+        {
+          text:
+            "Pūblius Crassus cum legiōne septimā³ proximūs Ōceanō in Andibus⁴ hiemābat, sed in hīs locīs erat inopia frūmentī. Itaque praefectōs tribūnōsque mīlitum complūrēs in fīnitimās cīvitātēs frūmentī causā dīmīsit; quō in numerō est Titus Terrasidius⁵ missus in Esuviōs,⁶ Mārcus Trebius Gallus⁷ in Curiosolitēs,⁸ Quīntus Velānius⁹ cum Titō Sīliō¹⁰ in Venetōs.¹¹",
+          marginalLines: [10],
+          footnoteNos: [3, 4, 5, 6, 7, 8, 9, 10, 11],
+        },
+        {
+          text:
+            "Hūjus est cīvitātis longē amplissima auctōritās omnis ōrae maritimae regiōnum eārum quod et nāvēs habent Venetī plūrimās,",
+          runsOnto: "f.76 (\"quibus in Britanniam…\")",
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "Pūblius (ī) Crassus (ī)",
+          english: "Publius Crassus, a lieutenant on the immediate staff of Caesar",
+        },
+        { latin: "ōceanus, ī", english: "the ocean" },
+        { latin: "praefectus, ī", english: "commander, officer, captain" },
+        { latin: "complūrēs, complūra", english: "several, many" },
+        {
+          latin: "Veneti, Venetōrum",
+          english:
+            "the Veneti (vēn'ē tī), the most important tribe of the seacoast, instigators and leaders of the revolt",
+        },
+        { latin: "amplus, a, um", english: "large, splendid, magnificent" },
+        { latin: "ōra (ae) maritima (ae)", english: "seacoast" },
+        { latin: "nāvis, nāvis", english: "ship" },
+      ],
+      footnotes: [
+        { no: 3, text: "septimus, a, um, seventh." },
+        { no: 4, text: "Andēs, Andium, the Andes (ăn'dēz), a Gallic tribe north of the Loire." },
+        {
+          no: 5,
+          text: "Titus (ī) Terrasidius (ī), Titus Terrasidius (tēr à sīd'ĭ ŭs), a Roman officer.",
+        },
+        { no: 6, text: "Esuviī, Esuviōrum, the Esuvii (é sú'vī ī), a tribe on the northern coast." },
+        {
+          no: 7,
+          text: "Mārcus (ī) Trebius (ī) Gallus (ī), Marcus Trebius Gallus (găl'ŭs), a Roman officer.",
+        },
+        {
+          no: 8,
+          text: "Curiosolitēs, Curiosolitum, the Curiosolites (cū rī ó sōl'ĭ tēz), a tribe on the northern coast.",
+        },
+        {
+          no: 9,
+          text: "Quīntus (ī) Velānius (ī), Quintus Velanius (vé lá'nī ŭs), a Roman officer.",
+        },
+        { no: 10, text: "Titus (ī) Sīlius (ī), Titus Silius (sĭl'ĭ ŭs), a Roman officer." },
+        {
+          no: 11,
+          text:
+            "It was customary for the legions to live off the country in which they were quartered …",
+          runsOnto: "f.76",
+        },
+      ],
+    },
+    {
+      folio: 76,
+      image: "IMG_1213",
+      heads: ["THE VENETI SEIZE THE ROMAN ENVOYS"],
+      latin: [
+        {
+          text:
+            "quibus in Britanniam nāvigāre cōnsuērunt,¹² et scientiā¹³ atque ūsū nauticārum¹⁴ rērum reliquōs superant.",
+          marginalLines: [15],
+          footnoteNos: [12, 13, 14],
+          runsOnto: "carry-over from f.75 — sentence join \"plūrimās,|quibus\"",
+        },
+        {
+          text:
+            "Ab hīs factum est initium bellī. Nam retinuērunt Sīlium¹⁵ et Velānium.¹⁶ Per eōs enim suōs sē obsidēs receptūrōs esse existimābant. Fīnitimī quoque, Venetōrum auctōritāte adductī, eādem dē causā Trebium¹⁷ Terrasidiumque¹⁸ retinuērunt et, celeriter missīs lēgātīs, per suōs princīpēs inter sē conjūrāvērunt.",
+          marginalLines: [20],
+          footnoteNos: [15, 16, 17, 18],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "Britannia, ae", english: "Britain, England" },
+        { latin: "nāvigō", english: "sail, navigate", type: "1, intr." },
+        {
+          latin: "cōnsuēvī, cōnsuētus",
+          english:
+            "have accustomed, have become accustomed, am accustomed. (Present tenses of cōnsuēvī are not common, but note that the perfect can have a PRESENT MEANING and the pluperfect a perfect meaning.)",
+          type: "3, tr. and intr.; w. infin.",
+        },
+        { latin: "ūsus, ūs", english: "use, experience, skill" },
+        { latin: "initium, ī", english: "beginning" },
+        { latin: "īdem, eadem, idem", english: "same" },
+      ],
+      footnotes: [
+        {
+          no: 12,
+          text: "cōnsuērunt; shortened form for cōnsuēvērunt, Gr. 1024.",
+          grammarRefs: ["1024"],
+        },
+        { no: 13, text: "scientia, ae, knowledge." },
+        { no: 14, text: "nauticus, a, um, nautical, naval." },
+        { no: 15, text: "Sīlius, ī, Sīlius, a Roman officer." },
+        { no: 16, text: "Velānius, ī, Velānius, a Roman officer." },
+        { no: 17, text: "Trebius, ī, Trebius, a Roman officer." },
+        { no: 18, text: "Terrasidius, ī, Terrasidius, a Roman officer." },
+        {
+          no: 11,
+          text:
+            "…ports, did not exist. Naturally, the requisitions of grain were resented by the local tribes. Besides, the Veneti, as the leading maritime tribe, had a monopoly of the commerce with Britain. They had heard that Caesar intended to invade that island, and, consequently, they feared Roman trade would supersede their own.",
+          runsOnto: "continuation from f.75",
+        },
+      ],
+    },
+    {
+      folio: 77,
+      image: "IMG_1214",
+      heads: ["CRASSUS REPORTS TO CAESAR"],
+      latin: [
+        {
+          text:
+            "Reliquās cīvitātēs sollicitāvērunt¹⁹ ut in eā lībertāte quam ā mājōribus accēpissent²⁰ permanērent. Omnī ōrā maritimā celeriter ad suam sententiam perductā, lēgātōs ad Pūblium Crassum mīsērunt. Lēgātī, \"Sī vīs tuōs recipere,\" inquiunt, \"obsidēs ad nōs remitte!\"",
+          marginalLines: [25],
+          footnoteNos: [19, 20],
+        },
+        {
+          text:
+            "Quibus dē rēbus Caesar ab Crassō certior factus est. Nāvēs longās²¹ aedificārī in flūmine Ligerī,²² quod in Ōceanum fluit, rēmigēs²³ ex prōvinciā comparārī, nautās cōgī jussit.",
+          marginalLines: [30],
+          footnoteNos: [21, 22, 23],
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "permaneō, permanēre, permānsī, permānsum",
+          english: "remain, stay, persist (per + maneō)",
+          type: "2, intr.",
+        },
+        { latin: "sententia, ae", english: "opinion, vote" },
+        { latin: "aedificō", english: "build, construct (cf. edifice)", type: "1, tr." },
+      ],
+      footnotes: [
+        { no: 19, text: "sollicitō, 1, tr., stir up." },
+        {
+          no: 20,
+          text:
+            "accēpissent; a subordinate clause in implied indirect discourse, Gr. 665, 675. Translate by the English indicative.",
+          grammarRefs: ["665", "675"],
+        },
+        {
+          no: 21,
+          text:
+            "A Roman warship was long and narrow, being built for speed; hence it was called nāvis longa. The transports (nāvēs onerāriae) were shorter and wider … metal beak (the rōstrum) … board them and carry on the fight as on land.",
+        },
+        { no: 22, text: "Liger, Ligeris (abl. -ī), the Loire (lwär), a river." },
+        { no: 23, text: "rēmex, rēmigis, rower, oarsman." },
+      ],
+      notes: [
+        'English para ("Throughout his proconsulate Caesar was in a position different from that of a modern viceroy …") runs onto f.78.',
+      ],
+    },
+    {
+      folio: 78,
+      image: "IMG_1215",
+      heads: ["THE VENETI PREPARE TO RESIST"],
+      latin: [
+        {
+          text:
+            "Hīs rēbus celeriter administrātīs, ipse, cum prīmum per annī tempus potuit, ad exercitum contendit.",
+        },
+        {
+          text:
+            "Venetī reliquaeque cīvitātēs, dē Caesaris adventū certiōrēs factī, bellum parāre et maximē ea quae ad ūsum nāvium pertinent parāre cōnstituērunt.",
+          marginalLines: [35],
+        },
+        { text: "Multum autem nātūrā locī cōnfidēbant." },
+      ],
+      wordsToRemember: [
+        { latin: "annus, ī", english: "year" },
+        {
+          latin: "cōnfidō, cōnfidere, cōnfīsus sum",
+          english:
+            "trust, hope, rely on. (Note that cōnfidō is deponent in the perfect tenses, e.g., cōnfīsus sum, I relied on.)",
+          type: "3, intr.; w. abl.",
+        },
+      ],
+      footnotes: [
+        {
+          no: 24,
+          text: "T. Rice Holmes, Caesar's Conquest of Gaul. London, Oxford University Press, 1931. p. 88.",
+        },
+      ],
+      notes: [
+        "OCR: the perfect participle prints tight between \"cōnfīsus\"/\"cōfīsus\" (single/double f) in both spots on the page; verify at capture.",
+        "English carry-over: Holmes block quote²⁴ on political supremacy, the Luca pact, five-year term.",
+      ],
+    },
+    {
+      folio: 79,
+      image: "IMG_1216",
+      latin: [
+        {
+          text:
+            "Hīs initīs cōnsiliīs, oppida mūnīvērunt; frūmenta ex agrīs in oppida contulērunt; nāvēs in Venetiam,²⁶ ubi Caesarem prīmum",
+          footnoteNos: [26],
+          runsOnto: "f.80 (\"esse bellum gestūrum…\")",
+        },
+      ],
+      footnotes: [
+        { no: 25, text: "T. Rice Holmes, Caesar's Conquest of Gaul, pp. 89-90." },
+        { no: 26, text: "Venetia, ae, Venetia (vê nē'shĭ ä), the country of the Veneti." },
+      ],
+      notes: [
+        'Plate "A MEDITERRANEAN \'NAVIS LONGA\'" (—Courtesy of Metro-Goldwyn-Mayer) + caption (galley; trireme; turris in the prow; Caesar tells us, did little to reduce the overshadowing superiority in height of the ocean-going vessels of the Veneti).',
+        'English block quote²⁵ (Holmes): "The coast of the Morbihan was pierced by long estuaries and broken by numerous inlets … founder in the tempestuous seas that buffeted the rock-bound shore."',
+      ],
+    },
+    {
+      folio: 80,
+      image: "IMG_1217",
+      heads: ["THE IMPORTANCE OF THE WAR"],
+      latin: [
+        {
+          text: "esse bellum gestūrum existimābant, quam plūrimās potuērunt coēgērunt.",
+          marginalLines: [40],
+          runsOnto: "carry-over from f.79 — sentence join \"prīmum|esse\"",
+        },
+        {
+          text:
+            "Sociōs ad id bellum multōs fīnitimōs sibi adjūnxērunt. Auxilia ex Britannia, quae contrā eās regiōnēs posita est, arcessīvērunt.",
+        },
+        {
+          text:
+            "Erant hae difficultātēs bellī gerendī²⁷ quās suprā ostendimus; sed tamen multa Caesarem ad id bellum incitābant—injūriae retentōrum equitum Rōmānōrum, rebellīō²⁸ facta post dēditiōnem, dēfectiō²⁹ datīs obsidibus, tōt cīvitātum conjūrātiō—nē reliquae nātiōnēs sibi idem licēre arbitrārentur. Itaque, cum intellegeret omnēs ferē Gallōs novīs rēbus studēre et ad bellum celeriter incitārī, omnēs autem hominēs nātūrā lībertātī studēre et condiciōnem servitūtīs ōdisse, priusquam plūrēs cīvitātēs inter sē conjūrārent,³⁰ exercitum lātius distribuere cōnstituit.³¹",
+          marginalLines: [45, 50],
+          footnoteNos: [27, 28, 29, 30, 31],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "adjungō, adjungere, adjūnxī, adjūnctus", english: "join to, add, unite", type: "3, tr." },
+        { latin: "arcessō, arcessere, arcessīvī, arcessītus", english: "summon", type: "3, tr." },
+        { latin: "difficultās, difficultātīs", english: "difficulty, trouble" },
+        { latin: "suprā", english: "above", type: "adv." },
+        {
+          latin: "licet, licēre, licuit",
+          english: "it is allowed, it is permitted",
+          type: "2, intr.; w. dat. of person; acc. w. infin.",
+        },
+        { latin: "rēs (rērum) novae (ārum)", english: "revolution" },
+        {
+          latin: "condiciō, condiciōnis",
+          english: "condition, state, agreement; (pl.) terms",
+        },
+        {
+          latin: "ōdī, ōdīsse",
+          english: "hate; perfect tense with present meaning",
+          type: "tr.",
+        },
+        {
+          latin: "distribuō, distribuere, distribuī, distribūtus",
+          english: "distribute",
+          type: "3, tr.",
+        },
+      ],
+      footnotes: [
+        {
+          no: 27,
+          text: "bellī gerendī: of waging war; gerundive construction, Gr. 870.",
+          grammarRefs: ["870"],
+        },
+        { no: 28, text: "rebelliō, rebelliōnis, renewal of war, revolt." },
+        { no: 29, text: "dēfectiō, dēfectiōnis, desertion, rebellion." },
+        {
+          no: 30,
+          text: "priusquam . . . conjūrārent: before . . . (they) should conspire; Gr. 567.",
+          grammarRefs: ["567"],
+        },
+        {
+          no: 31,
+          text:
+            "The great danger was that the courageous action of the Veneti might throw all of Gaul into revolt. This would put Caesar's small forces in a critical position",
+          runsOnto: "tail not re-seen — verify at capture",
+        },
+      ],
+      notes: [
+        'OCR: "condiciōnem servitūtīs ōdisse" — gen. printed looks like "servitūtīs" (expected classical gen. sg. "servitūtis"); print as seen, verify from photo.',
+        "W-t-R line \"ōdī\" cites Gr. 443 (recorded in the story's grammarRefs).",
+      ],
+    },
+    {
+      folio: 81,
+      image: "IMG_1218",
+      heads: ["STRATEGIC DISTRIBUTION OF GARRISONS"],
+      latin: [
+        {
+          text:
+            "Itaque Titum Labiēnum, lēgātum, in Trēverōs,³² quī proximi flūminī Rhēnō sunt, cum equitātū mīsit. Huic mandāvit ut Rēmōs³³ reliquōsque Belgās adīret atque in officiō continēret, Germānōsque, quī auxiliō³⁴ ā Belgīs arcessitī dicēbantur, sī per vim nāvibus flūmen trānsīre cōnārentur,³⁵ prohibēret. Pūblium Crassum cum cohortibus duodecim³⁶ et magnō numerō equitātūs in Aquitāniam³⁷ proficīscī jussit, nē ex hīs nātiōnibus auxilia in Galliam mitterentur ac tantae nātiōnēs conjungerentur. Quīntum Titūrium Sabīnum, lēgātum, cum legiōnibus tribus in Venellōs,³⁸ Curiosolitēs,³⁹ Lexoviōsque⁴⁰ mīsit quī eam manum distineret.⁴¹",
+          marginalLines: [55, 65],
+          footnoteNos: [32, 33, 34, 35, 36, 37, 38, 39, 40, 41],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "officium, ī", english: "service, allegiance, duty" },
+        {
+          latin: "Quīntus (ī) Titūrius (ī) Sabīnus (ī)",
+          english: "Quintus Titurius Sabinus (sà bĭ'nŭs), a lieutenant on Caesar's staff",
+        },
+        { latin: "manus, ūs", english: "hand, troop, band", gender: "f." },
+      ],
+      footnotes: [
+        { no: 32, text: "Trēverī, Trēverōrum, the Treveri (trêv'é rī)." },
+        { no: 33, text: "Rēmī, Rēmōrum, the Remi (rē'mī)." },
+        { no: 34, text: "auxiliō; dative of purpose, Gr. 729.", grammarRefs: ["729"] },
+        { no: 35, text: "sī . . . cōnārentur: if . . . they should try." },
+        { no: 36, text: "duodecim, twelve." },
+        { no: 37, text: "Aquitānia, ae, Aquitania (ăk wī tā'nĭ ä)." },
+        { no: 38, text: "Venellī, Venellōrum, the Venelli (vé nĕl'ī)." },
+        { no: 39, text: "Curiosolitēs, Curiosolitum, the Curiosolites." },
+        { no: 40, text: "Lexoviī, Lexoviōrum, the Lexovii (lĕks ó'vĭ ī)." },
+        {
+          no: 41,
+          text: "distineō, distinēre, distinuī, distentus, 2, tr., keep apart, divide, isolate.",
+        },
+      ],
+    },
+    {
+      folio: 82,
+      image: "IMG_1219",
+      heads: ["THE DIFFICULTIES OF THE CAMPAIGN"],
+      latin: [
+        {
+          text:
+            "Decimum Brūtum classī nāvibusque, quās ex Pictonibus⁴² et Santonīs⁴³ reliquisque pācātis regiōnibus convenīre jusserat, praefēcit, et, cum prīmum potuit, in Venetōs proficīscī jussit. Ipse eō cum reliquīs⁴⁴ cōpiīs contendit.",
+          footnoteNos: [42, 43, 44],
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "Decimus (ī) Brūtus (ī)",
+          english: "Decimus Brutus (brōō'tŭs), one of Caesar's trusted lieutenants",
+        },
+      ],
+      footnotes: [
+        { no: 42, text: "Pictōnēs, Pictōnum, the Pictones (pĭk tō'nēz)." },
+        { no: 43, text: "Santonī, Santonōrum, the Santoni (săn tō'nī)." },
+        {
+          no: 44,
+          text:
+            "After the distribution of his forces Caesar had probably three legions and eight cohorts to carry on the sea and land campaign against the Veneti.",
+        },
+      ],
+      notes: [
+        "English block quote under THE DIFFICULTIES OF THE CAMPAIGN (strongholds at tongue-ends/promontories; tide in every 12 hours; ships damaged in shoal water when tide ebbed; siege-works mole built level to town-walls; natives ship off stuff and retire to nearest strongholds; pursued these tactics most of summer because our ships detained by foul weather; navigation difficulty on vast open sea, strong tides, few harbours). No footnote number printed on the block.",
+        "No marg. line numbers on this page (short Latin block; census ran 5–65 through f.81).",
+        "The W-t-R head on this page is printed singular: WORD TO REMEMBER.",
+      ],
+    },
+    {
+      folio: 83,
+      image: "IMG_1220",
+      notes: [
+        'Full-page illus: "A ROMAN SIEGE TOWER" (Instituto Nazionale Luce); folio interp. between 82/84. No Latin text.',
+      ],
+    },
+    {
+      folio: 84,
+      image: "IMG_1221",
+      latin: [
+        {
+          text:
+            "Nostra classis ūnā celeritāte et pulsū⁴⁶ rēmōrum⁴⁷ classem Venetōrum superābat; illīs reliqua, prō locī nātūrā, prō vī tempestātum, erant accommodātiōra.⁴⁸",
+          marginalLines: [70],
+          footnoteNos: [46, 47, 48],
+        },
+        {
+          text:
+            "Neque enim eis nostrae rōstrō⁴⁹ nocēre poterant (tanta in eīs erat firmitūdō⁵⁰), neque propter altitūdinem facile tēlum adjiciēbātur,",
+          footnoteNos: [49, 50],
+          runsOnto: "f.85 (\"et eādem dē causā…\")",
+        },
+      ],
+      wordsToRemember: [
+        { latin: "celeritās, celeritātis", english: "speed, swiftness (cf. celeriter)" },
+        { latin: "tempestās, tempestātis", english: "storm, weather" },
+        { latin: "altitūdō, altitūdinis", english: "height (cf. altus)" },
+        {
+          latin: "adjiciō, adjicere, adjēcī, adjectus",
+          english: "throw to, throw up, hurl (ad + jiciō)",
+          type: "3, tr.",
+        },
+      ],
+      footnotes: [
+        {
+          no: 45,
+          text:
+            "Caesar, The Gallic War, translated by H. J. Edwards. Loeb Classical Library, Harvard University Press. pp. 153 and 155.",
+        },
+        { no: 46, text: "pulsus, ūs, stroke." },
+        { no: 47, text: "rēmus, ī, oar." },
+        { no: 48, text: "accommodātus, a, um, adapted." },
+        { no: 49, text: "rōstrum, ī, beak, prow (armored)." },
+        { no: 50, text: "firmitūdō, firmitūdinis, strength, solidity." },
+      ],
+      notes: [
+        'English block quote⁴⁵ — the Veneti ships described (Caesar, The Gallic War, trans. H. J. Edwards, Loeb): "Not so the ships of the Gauls, for they were built and equipped in the following fashion. Their keels were considerably more flat than those of our ships, that they might more easily weather shoals and ebb-tide. Their prows were very lofty, and their sterns were similarly adapted to meet the force of waves and storms. The ships were made entirely of oak, to endure any violence and buffeting. The cross-pieces were beams a foot thick, fastened with iron nails as thick as a thumb. The anchors were attached by iron chains instead of cables. Skins and pieces of leather finely finished were used instead of sails, either because the natives had no supply of flax and no knowledge of its use, or, more probably, because they thought that the mighty ocean-storms and hurricanes could not be ridden out, nor the mighty burden of their ships conveniently controlled by means of sails."',
+      ],
+    },
+    {
+      folio: 85,
+      image: "IMG_1222",
+      heads: ["UNSUCCESSFUL SIEGE OPERATIONS", "THE FLEET ARRIVES"],
+      latin: [
+        {
+          text: "et eādem dē causā minus commodē⁵¹ cōpulīs⁵² continēbantur.",
+          footnoteNos: [51, 52],
+          runsOnto: "carry-over from f.84 — sentence join \"adjiciēbātur,|et\"",
+        },
+        {
+          text:
+            "Accēdēbat ut, cum saevīre ventus coepisset et nāvēs sē ventō dēdissent, et tempestātem ferent facilius et in vadīs cōnsisterent tūtius et, ab aestū⁵³ relictae, nihil saxa⁵⁴ timērent. Quārum rērum omnium cāsus⁵⁵ nostrīs nāvibus erat vehementer timendus.⁵⁶",
+          marginalLines: [75, 80],
+          footnoteNos: [53, 54, 55, 56],
+        },
+        {
+          text:
+            "Complūrībus expugnātīs oppidīs, Caesar, ubi intellēxit frūstrā tantum labōrem sūmī neque hostium fugam, captīs oppidīs, reprimī posse neque eīs nocērī posse,⁵⁷ exspectāre classem cōnstituit.",
+          footnoteNos: [57],
+        },
+        {
+          text: "Quae ubi convēnit ac prīmum ab hostibus vīsa est, circiter du-",
+          marginalLines: [85],
+          runsOnto: "f.86 (\"centae vigintī…\")",
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "accēdō, accēdere, accessī, accessum",
+          english: "come to, approach, is added (cf. accession)",
+          type: "3, intr.",
+        },
+        { latin: "saeviō", english: "rage, am fierce", type: "4, intr." },
+        { latin: "vadum, ī", english: "ford (of a river), shallow (of the sea)" },
+        {
+          latin: "cōnsistō, cōnsistere, cōnstitī",
+          english:
+            "take a position, halt, remain, form (of soldiers), ride at anchor (of ships)",
+          type: "3, intr.",
+        },
+        { latin: "frūstrā", english: "in vain, to no purpose", type: "adv." },
+      ],
+      footnotes: [
+        { no: 51, text: "commodē, adv., readily, easily." },
+        { no: 52, text: "cōpula, ae, grappling-hook." },
+        { no: 53, text: "aestus, ūs, swelling, tide." },
+        { no: 54, text: "saxum, ī, rock." },
+        { no: 55, text: "cāsus, ūs, chance, misfortune, happening." },
+        {
+          no: 56,
+          text: "timendus, a, um; gerundive of timeō: to be feared; Gr. 878.",
+          grammarRefs: ["878"],
+        },
+        {
+          no: 57,
+          text:
+            "Verbs that take a dative object must be used impersonally in the passive, retaining the dative object, Gr. 741. eīs nocērī posse: that it was not possible to injure them (lit., that it was not possible to be injured to them).",
+          grammarRefs: ["741"],
+        },
+      ],
+    },
+    {
+      folio: 86,
+      image: "IMG_1223",
+      heads: ["A ROMAN TRICK"],
+      latin: [
+        {
+          text:
+            "centae vigintī⁵⁸ nāvēs eōrum, parātissimae atque omnī genere armōrum ōrnātissimae, profectae ex portū, nostrīs adversae cōnstitērunt.",
+          footnoteNos: [58],
+          runsOnto: "carry-over from f.85 — sentence join \"circiter du-|centae\"",
+        },
+        {
+          text:
+            "Neque satis Brūtō, quī classī praerat, vel tribūnīs militum centuriōnībusque quibus singulae nāvēs erant attribūtae,⁵⁹ cōnstābat quid agerent aut quam ratiōnem pugnae inīrent.",
+          marginalLines: [90],
+          footnoteNos: [59],
+        },
+        { text: "Rōstrō⁶⁰ enim nocērī nōn posse cognōverant.", footnoteNos: [60] },
+      ],
+      wordsToRemember: [
+        { latin: "genus, generis", english: "race, tribe, kind", gender: "n." },
+        { latin: "ōrnātus, a, um", english: "equipped, fitted out" },
+        {
+          latin: "adversus, a, um",
+          english: "w. dat., opposite, unfavorable, unsuccessful",
+        },
+        { latin: "vel", english: "or", type: "conj." },
+        { latin: "singulī, ae, a", english: "one each" },
+        {
+          latin: "cōnstat, cōnstāre, cōnstitit",
+          english: "it is agreed, it is certain, it is evident, it is known",
+          type: "1, intr.",
+        },
+        { latin: "pugna, ae", english: "fight, battle" },
+      ],
+      footnotes: [
+        { no: 58, text: "ducentī (ae, a) vīgintī, two hundred and twenty." },
+        { no: 59, text: "attribuō, attribuere, attribuī, attribūtus, 3, tr., assign." },
+        { no: 60, text: "rōstrum, ī, beak, prow (armored)." },
+        { no: 61, text: "T. Rice Holmes, Caesar's Conquest of Gaul, p. 66." },
+      ],
+      notes: [
+        "English block quote⁶¹ (A ROMAN TRICK: deck-turrets run up but overtopped by lofty poops; Roman engineers' contrivance — two or more galleys row up close to one enemy ship, sharp hooks on long poles catch the halyards, pulled taut, rowers ply oars, sudden strain snaps the ropes, down fall the yards, troops clamber onto the helpless hulk).",
+      ],
+    },
+    {
+      folio: 87,
+      image: "IMG_1224",
+      latin: [
+        {
+          text:
+            "Reliquum erat certāmen positum in virtūte, quā nostrī mīlitēs facile superābant, atque eō magis quod⁶² in cōnspectū Caesaris atque omnis exercitūs rēs gerēbātur ut nūllum paulō fortius factum latēre posset.",
+          footnoteNos: [62],
+        },
+        {
+          text:
+            "Omnēs enim collēs ac loca superiōra, unde erat propinquus dēspectus⁶³ in mare, ab exercitū tenēbantur.",
+          footnoteNos: [63],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "certāmen, certāminis", english: "struggle, contest" },
+        { latin: "paulō", english: "abl. of degree of difference, by a little, a little" },
+        {
+          latin: "lateō, latēre, latuī",
+          english: "escape notice, lurk, am hidden",
+          type: "2, intr.",
+        },
+        { latin: "unde", english: "whence, from where", type: "adv." },
+        { latin: "propinquus, a, um", english: "near, neighboring" },
+        { latin: "mare, maris", english: "sea; declined like neuter of gravis, grave" },
+      ],
+      footnotes: [
+        { no: 62, text: "quod, because; Gr. 572.", grammarRefs: ["572"] },
+        { no: 63, text: "dēspectus, ūs, a looking down, view." },
+      ],
+      notes: [
+        'Illus (top): "AN ANCIENT SEA FIGHT" (drawing, rammed oared warship). Folio interp. between 86/88 (folio corner not in frame).',
+        '⚠ f.87\'s marginal number at the right edge is cropped in frame — reads "9…", expected ≈95; verify at capture (photo-read flag; mirrored in the story\'s lineCensus).',
+      ],
+    },
+    {
+      folio: 88,
+      image: "IMG_1225",
+      heads: ["A COMPLETE VICTORY", "UNCONDITIONAL SURRENDER"],
+      latin: [
+        {
+          text:
+            "Itaque, dējectīs antemnīs,⁶⁴ mīlitēs summā vī trānscendere⁶⁵ in hostium nāvēs contendēbant.",
+          marginalLines: [100],
+          footnoteNos: [64, 65],
+        },
+        {
+          text:
+            "Quod postquam barbarī fierī animadvertērunt, expugnātīs complūrībus nāvibus, fugā salūtem petere contendērunt. Ac jam conversīs nāvibus in eam partem quō ventus ferēbat, tanta subitō tranquillitās⁶⁶ facta est ut sē ex locō movēre nōn possent.⁶⁷ Quae rēs maximē fuit opportūna. Nam singulās nāvēs nostrī expugnāvērunt ut paucae ex omnī numerō noctis interventū⁶⁸ ad terram pervenīrent. Ab hōrā ferē quārtā usque ad sōlis occāsum pugnābātur.",
+          marginalLines: [105],
+          footnoteNos: [66, 67, 68],
+        },
+        {
+          text: "Quō proeliō bellum Venetōrum tōtīusque ōrae maritimae cōnfectum est.",
+          marginalLines: [110],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "subitō", english: "suddenly", type: "adv." },
+        {
+          latin: "opportūnus, a, um",
+          english: "fit, opportune, favorable, advantageous",
+        },
+        { latin: "sōl, sōlis", english: "the sun", gender: "m." },
+        {
+          latin: "occāsus, ūs",
+          english: "falling down, setting; sōlis occāsus: sunset",
+        },
+      ],
+      footnotes: [
+        { no: 64, text: "antemna, ae, sail yard." },
+        {
+          no: 65,
+          text: "trānscendō, trānscendere, trānscendī, trānscēnsus, 3, tr., board, climb over.",
+        },
+        { no: 66, text: "tranquillitās, tranquillitātis, calm." },
+        { no: 67, text: "The Veneti depended entirely on sails; they had no rowers." },
+        { no: 68, text: "interventus, ūs, coming on, aid." },
+      ],
+    },
+    {
+      folio: 89,
+      image: "IMG_1226",
+      heads: ["CAESAR'S RETALIATION"],
+      latin: [
+        {
+          text:
+            "Omnis enim juventūs,⁶⁹ omnēs etiam graviōris aetātis,⁷⁰ eō convēnerant, et omnēs nāvēs in ūnum locum coēgerant.",
+          footnoteNos: [69, 70],
+        },
+        {
+          text:
+            "Quibus āmissīs, reliquī neque in alium locum sē recipere neque oppida dēfendere poterant.",
+          marginalLines: [115],
+        },
+        { text: "Itaque sē suāque omnia Caesarī dēdidērunt." },
+      ],
+      wordsToRemember: [
+        {
+          latin: "aetās, aetātis",
+          english: "age",
+        },
+        { latin: "āmittō, āmittere, āmīsī, āmissus", english: "lose", type: "3, tr." },
+      ],
+      footnotes: [
+        {
+          no: 69,
+          text:
+            "juventūs, juventūtis, f., the youth (within the age group 17 to 45 years), a collective noun.",
+        },
+        { no: 70, text: "graviōris aetātis; descriptive genitive, Gr. 695.", grammarRefs: ["695"] },
+        { no: 71, text: "T. Rice Holmes, Caesar's Conquest of Gaul, p. 91." },
+      ],
+      notes: [
+        'English block quote⁷¹ (CAESAR\'S RETALIATION): "They had made a very gallant fight for freedom; and Caesar respected a brave enemy: but he always took the straightest path to gain his end. He determined to teach the whole Gallic people, by a terrible lesson, that it was dangerous to rebel. As the Venetian senate were responsible for the act of violence which had led to the war, every man of them was put to death; and all the rest of the tribe, or all that could be caught, were sold into slavery." Rest of page blank — Story 5 END (73–89).',
+      ],
+    },
+  ],
+  grammarRefs: STORY_5_GRAMMAR_REFS,
+  lineCensus:
+    "Marg. line census 5–115 continuous (f.87's marg. number cropped in frame, flagged). Ftn numbering 1–71 continuous (photo-read 2026-10-28).",
+  specs: [
+    {
+      id: "sy-s5-vocab",
+      kind: "vocab-recall",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"], lemmas: STORY_5_VOCAB_LEMMAS },
+      provenance: { book: "latin2", folio: 73 },
+    },
+    {
+      id: "sy-s5-translate-l2e",
+      kind: "translate-l2e",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      params: { frameId: "sy-s5-blocks" },
+      provenance: { book: "latin2", folio: 73 },
+    },
+    {
+      id: "sy-s5-parse",
+      kind: "parse",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 73 },
+    },
+    {
+      id: "sy-s5-gr1024",
+      kind: "constructions-recall",
+      grammarRef: "1024",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 76 },
+    },
+    {
+      id: "sy-s5-gr665",
+      kind: "constructions-recall",
+      grammarRef: "665",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 77 },
+    },
+    {
+      id: "sy-s5-gr675",
+      kind: "constructions-recall",
+      grammarRef: "675",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 77 },
+    },
+    {
+      id: "sy-s5-gr443",
+      kind: "constructions-recall",
+      grammarRef: "443",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 80 },
+    },
+    {
+      id: "sy-s5-gr870",
+      kind: "constructions-recall",
+      grammarRef: "870",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 80 },
+    },
+    {
+      id: "sy-s5-gr567",
+      kind: "constructions-recall",
+      grammarRef: "567",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 80 },
+    },
+    {
+      id: "sy-s5-gr729",
+      kind: "constructions-recall",
+      grammarRef: "729",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 81 },
+    },
+    {
+      id: "sy-s5-gr878",
+      kind: "constructions-recall",
+      grammarRef: "878",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 85 },
+    },
+    {
+      id: "sy-s5-gr741",
+      kind: "constructions-recall",
+      grammarRef: "741",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 85 },
+    },
+    {
+      id: "sy-s5-gr572",
+      kind: "constructions-recall",
+      grammarRef: "572",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 87 },
+    },
+    {
+      id: "sy-s5-gr695",
+      kind: "constructions-recall",
+      grammarRef: "695",
+      vocabScope: { sectionIds: ["part2-story-5-seacoast"] },
+      provenance: { book: "latin2", folio: 89 },
+    },
+  ],
+};
+
 /** The captured Path 1 stories, keyed by the LATIN2_STRUCTURE section id. */
 export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
   "part2-story-1-helvetii": STORY_1,
   "part2-story-2-german-peril": STORY_2,
   "part2-story-3-belgians": STORY_3,
   "part2-story-4-alps": STORY_4,
+  "part2-story-5-seacoast": STORY_5,
 };
