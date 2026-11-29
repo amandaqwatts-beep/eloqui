@@ -1,7 +1,7 @@
 // Verbum — Latin 2 (Henle Second Year Latin, 1943): Path 1 story captures.
 //
 // ⚠️ READING CONTENT, NOT DRILL ANSWERS. Part II's adapted Caesar stories are
-// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–2 ARE
+// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–3 ARE
 // CAPTURED HERE. This file carries the captured story apparatus keyed by the
 // LATIN2_STRUCTURE Part II section ids, following the spine capture pattern
 // (LATIN2_SECTION_EXERCISES / LATIN2_SECTION_VOCAB in data/latin2.ts): keyed
@@ -1804,8 +1804,306 @@ const STORY_2: Latin2Story = {
   ],
 };
 
+/** Story 3's §-refs as printed (fn cites, deduped). */
+const STORY_3_GRAMMAR_REFS = ["637", "639", "665", "695"];
+
+/** Story 3's footnote-glossed headwords (no W-t-R block in this story). */
+const STORY_3_VOCAB_LEMMAS = [
+  "aestās",
+  "Quīntus Pedius",
+  "prīmum",
+  "pābulum",
+  "Senonēs",
+  "rēs frūmentāria",
+  "Rēmī",
+  "cīs",
+  "īnsidiae",
+  "moror",
+  "occāsus",
+  "sōl",
+  "altitūdō",
+  "praemittō",
+  "sex",
+  "expeditus",
+  "trānsgredior",
+  "rūrsus",
+];
+
+// ── Story 3 — 3. CONSPIRACY AMONG THE BELGIANS (f.55–67) ─────────────────
+
+const STORY_3: Latin2Story = {
+  sectionId: "part2-story-3-belgians",
+  title: "3. CONSPIRACY AMONG THE BELGIANS",
+  folioRange: [55, 67],
+  pages: [
+    {
+      folio: 55,
+      image: "IMG_1192",
+      heads: ["3. CONSPIRACY AMONG THE BELGIANS", "CAESAR LEARNS OF THE CONSPIRACY", "CAESAR'S COUNTERMEASURES"],
+      latin: [
+        {
+          text:
+            "Caesar, cum in Citeriōre Galliā esset, nuntiīs litterīsque certior factus est omnēs Belgās contrā populum Rōmānum conjūrāre obsidēsque inter sē dare. Belgae, quī tertiam Galliae partem incolunt, omnium Gallōrum fortissimī sunt atque lībertātis glōriaeque cupidissimī. Arbitrābantur, omnī pācātā Galliā, exercitum Rōmānum ad sē ventūrum esse. Itaque bellum contrā populum Rōmānum parābant ut in eā lībertāte quam ā mājōribus accēperant manērent.",
+          marginalLines: [5],
+        },
+        {
+          text:
+            "Hīs litterīs nuntiīsque commōtus Caesar duās legiōnēs in Citeriōre Galliā novās cōnscrīpsit, et, initā aestāte,¹ Quīntum Pedium,² lēgātum, mīsit quī eās in Galliam Ulteriōrem dūceret.",
+          marginalLines: [10],
+          footnoteNos: [1, 2],
+        },
+      ],
+      footnotes: [
+        { no: 1, text: "aestās, aestātīs, summer." },
+        { no: 2, text: "Quīntus (ī) Pedius (ī), Quintus Pedius, a lieutenant in Caesar's army." },
+      ],
+      notes: [
+        'English intro paras (legions wintered at Vesontio under Labienus; anti-Roman feeling mounting among the warlike Belgians; "the undefeated Belgians were free men and would remain free!").',
+      ],
+    },
+    {
+      folio: 56,
+      image: "IMG_1193",
+      heads: ["THE REMI SUBMIT", "CAESAR'S DIPLOMACY"],
+      latin: [
+        {
+          text:
+            "Ipse, cum prīmum³ pābulī⁴ cōpia esse coepisset, ad exercitum contendit. Imperāvit Senonibus⁵ reliquīsque Gallīs quī fīnitimī Belgīs erant ut ea quae apud Belgās gererentur cognōscerent⁶ sēque dē hīs rēbus certiōrem facerent.⁶ Hī omnēs nuntiāvērunt cōpiās cōgī et exercitum in ūnum locum convenīre. Itaque ipse ad eōs profectus est. Rē frūmentāriā⁷ comparātā, ad fīnēs Belgārum celeriter pervēnit.⁸",
+          marginalLines: [15],
+          footnoteNos: [3, 4, 5, 6, 7, 8],
+        },
+        {
+          text:
+            "Eō cum vēnisset, Rēmī,⁹ quī proximi Galliae ex Belgīs sunt, ad eum lēgātōs, nōbilissimōs cīvitātis, mīsērunt quī dīcerent sē parātōs esse et obsidēs dare et oppidīs recipere et frūmentō aliīsque rēbus adjuvāre neque sē cum reliquīs Belgīs contrā populum Rōmānum conjūrāvisse.",
+          marginalLines: [20],
+          footnoteNos: [9],
+        },
+      ],
+      footnotes: [
+        { no: 3, text: "prīmum, adv., first." },
+        { no: 4, text: "pābulum, ī, fodder." },
+        { no: 5, text: "Senonēs, Senonum, the Senones (sē nó'nēz), a tribe in central Gaul." },
+        {
+          no: 6,
+          text: "ut . . . cognōscerent . . . facerent; noun clauses after imperāvit, Gr. 637, 639.",
+          grammarRefs: ["637", "639"],
+        },
+        { no: 7, text: "rēs (rei) frūmentāria (ae), supply of provisions." },
+        {
+          no: 8,
+          text:
+            "Caesar was maintaining his mastery over a hostile country by small and separated garrisons … every stirring of revolt had to be crushed instantly.",
+        },
+        { no: 9, text: "Rēmī, Rēmōrum, the Remi (rē'mī), a Belgic tribe." },
+      ],
+      notes: [
+        "English under CAESAR'S DIPLOMACY (the Remi a Belgic tribe under Suessiones overlordship; divide enemies by favoring the Remi … valuable allies) runs onto f.57.",
+      ],
+    },
+    {
+      folio: 57,
+      image: "IMG_1194",
+      heads: ["THE REPORT OF THE REMI", "CAESAR'S PLAN"],
+      latin: [
+        {
+          text:
+            "Rēmī nuntiāvērunt omnēs Belgās in armīs esse et Germānōs quī cīs¹⁰ Rhēnum incolant¹¹ sē cum hīs conjūnxisse. Cum ab eīs quaereret quae quantaeque cīvitātēs in armīs essent, haec reperiēbat:",
+          marginalLines: [25],
+          footnoteNos: [10, 11],
+        },
+      ],
+      footnotes: [
+        { no: 10, text: "cīs, prep. w. acc., this side of." },
+        {
+          no: 11,
+          text: "incolant; subjunctive in a subordinate clause in indirect discourse, Gr. 665.",
+          grammarRefs: ["665"],
+        },
+      ],
+      notes: [
+        'Illustration head "THE REMI SEND ENVOYS TO CAESAR" (drawing). English carry-over: "…manipulation of the internal factions of Gaul was, of course, an essential part of Caesar\'s diplomatic strategy. Through it he established, in most of the important tribes, a pro-Roman \'fifth column.\'"',
+        "English (the leading tribes in the conspiracy were the Suessiones, the Bellovaci, the Nervii, and several German tribes living in the eastern part of Belgium along the Rhine; together they could put in the field more than 200,000 fighting men and thus outnumber Caesar four to one).",
+        "English under CAESAR'S PLAN runs onto f.58 (\"But these enemies, though united in the single purpose of opposing the Roman power, were yet rent by internal jealousies and lacked the cohesion of a well-trained army. The Belgians, like all\").",
+      ],
+    },
+    {
+      folio: 58,
+      image: "IMG_1195",
+      heads: ["CAESAR'S FIRST OFFENSIVE STROKE", "THE COALITION ARMY DISPERSSES"],
+      notes: [
+        "English only — carry-over (Gauls' sudden enthusiasms vs Roman tenacity; defection of the Remi; instructed the Haeduans to invade the Bellovaci lands; strong line of communications through the Remi; fortified camp).",
+        "CAESAR'S FIRST OFFENSIVE STROKE (archers and slingers cut down the Belgians fording a river); THE COALITION ARMY DISPERSSES (supplies out; Bellovaci clamor for home; night departure in disorder — exactly what Caesar had waited for; acted with extreme caution). No Latin.",
+      ],
+    },
+    {
+      folio: 59,
+      image: "IMG_1196",
+      heads: ["CAESAR ACTS", "CONQUEST OF THE SUESSIONES", "SURRENDER OF THE BELLOVACI AND AMBIANI"],
+      latin: [
+        {
+          text:
+            "Hāc rē nūntiātā, Caesar, īnsidiās¹² veritus, exercitum equitātumque castrīs continuit. Prīmā lūce, rē ab explōrātōribus cōnfīrmātā, omnem equitātum mīsit quī novissimum hostium agmen morārētur.¹³ Titum Labiēnum cum legiōnibus tribus eōs sequī jussit. Hī, novissimōs aggressī et multa mīlia passuum secūtī,¹⁴ magnum numerum eōrum fūgientium sine ūllō perīculō interfēcērunt. Usque ad occāsum¹⁵ sōlis¹⁶ secūtī, tandem in castra sē recēpērunt.",
+          marginalLines: [30, 35],
+          footnoteNos: [12, 13, 14, 15, 16],
+        },
+      ],
+      footnotes: [
+        { no: 12, text: "īnsidiae, īnsidiārum, ambush, trick." },
+        { no: 13, text: "moror, 1, tr., delay." },
+        {
+          no: 14,
+          text:
+            "Caesar's cavalry was most effective against a foe in flight. This was the common and most important use of the mounted arm.",
+        },
+        { no: 15, text: "occāsus, ūs, setting." },
+        { no: 16, text: "sōl, sōlis, m., sun." },
+      ],
+      notes: [
+        "English under CONQUEST OF THE SUESSIONES (forced march to Noviodunum; siege-works; Suessiones overawed, surrendered) and SURRENDER OF THE BELLOVACI AND AMBIANI (Bratuspantium; Samarobriva; usual political clemency at the request of the Haeduans).",
+      ],
+    },
+    {
+      folio: 60,
+      image: "IMG_1197",
+      notes: [
+        'Illustration "ROMAN ROAD ENGINEERING" (Istituto Nazionale Luce); vertical caption names the Appian Way, Via Flaminia, Appius Claudius, roads in East Africa by construction program. Folio-map row only (not re-read this session). No Latin.',
+      ],
+    },
+    {
+      folio: 61,
+      image: "IMG_1198",
+      heads: ["THE NERVII", "CAESAR INVADES THE TERRITORY OF THE NERVII", "THE PLAN OF THE NERVII"],
+      notes: [
+        'English only — top: "He then disarmed the garrisons of their towns and exacted hostages." THE NERVII (rude warriors, no traders, no wine; scorn of proud warriors for the weak; resistance to the last man); CAESAR INVADES THE TERRITORY OF THE NERVII (Sambre ten miles away; Viromandui, Atrebates joined; Aduatuci marching from the east; camp site on left bank); THE PLAN OF THE NERVII (escaped prisoners; baggage-train separation; hedge-bounded lands; camp site sloped to the river). No Latin.',
+      ],
+    },
+    {
+      folio: 62,
+      image: "IMG_1199",
+      notes: [
+        'Map "THE BATTLE WITH THE NERVII" (Sabis, legions 9th–14th, Belgian Camp; scale bar 0 ¼ ½ ¾ 1 Mile — edge visible in f.63 read). Folio-map row only (not re-read this session). No Latin text.',
+      ],
+    },
+    {
+      folio: 63,
+      image: "IMG_1200",
+      heads: ["CAESAR REACHES THE RIVER", "THE ATTACK"],
+      latin: [
+        {
+          text:
+            "In eīs silvīs hostēs sē continēbant; in apertō locō nōn multī equitēs vidēbantur. Flūminis erat altitūdō¹⁷ pedum circiter trium.¹⁸",
+          footnoteNos: [17, 18],
+          runsOnto: "carry-over — the Latin resumes from f.59 across the Latin-free f.60–62 (photo-read [carry-over])",
+        },
+        {
+          text:
+            "Praemissō¹⁹ equitātū, Caesar cum omnibus cōpiīs celeriter sequēbātur. Ratiō autem agminis alia erat quam Belgae Nerviīs nuntiāverant. Nam, quod hostibus appropinquābat, Caesar sex²⁰ legiōnēs expeditās²¹ dūcēbat; post eās tōtius exercitūs impedimenta collocāverat; inde duae legiōnēs quae nūper cōnscriptae erant tōtum agmen claudēbant. Equitēs nostrī, flūmen trānsgressī,²² cum hostium equitātū proelium commīsērunt. Illī sē in silvās ad suōs recipiēbant, atque rūrsus²³ ex silvīs in nostrōs equitēs impetum faciēbant.",
+          marginalLines: [40, 45],
+          footnoteNos: [19, 20, 21, 22, 23],
+        },
+      ],
+      footnotes: [
+        { no: 17, text: "altitūdō, altitūdinis, depth." },
+        { no: 18, text: "pedum . . . trium; descriptive genitive, Gr. 695.", grammarRefs: ["695"] },
+        { no: 19, text: "praemittō, praemittere, praemīsī, praemissus, 3, tr., send ahead." },
+        { no: 20, text: "sex, six." },
+        { no: 21, text: "expeditus, a, um, unimpeded, ready for action." },
+        { no: 22, text: "trānsgredior, trānsgredī, trānsgressus sum, 3, tr., cross, cross over." },
+        { no: 23, text: "rūrsus, adv., again." },
+      ],
+      notes: [
+        "English (meanwhile the legionaries were dispersed … The Nervii, concealed in the forest opposite, had made this the signal for attack).",
+        'THE ATTACK — English block quote begins ("Suddenly they darted forth from the wood … hardly ten minutes for prep- [runs onto f.64]").',
+      ],
+    },
+    {
+      folio: 64,
+      image: "IMG_1201",
+      notes: [
+        "English only — Holmes battle-narrative continuation (\"…aration. The Romans flung aside their tools … 10th,—his favourite legion … 'Hurling their javelins … the 12th and 7th—on the right. The left and front of the camp were ex-\"). Drawing \"CAESAR PUSH[ES…]\" at page edge. No Latin.",
+      ],
+    },
+    {
+      folio: 65,
+      image: "IMG_1202",
+      notes: [
+        'Illustration "CAESAR PUSHES HIS WAY TO THE FRONT". English continuation ("…posed; . . . and the Nervii, compacted in one mighty column … rode off homewards to announce Caesar\'s defeat. / \'Caesar saw it all … he called to his centurions by name:\'"). No Latin.',
+      ],
+    },
+    {
+      folio: 66,
+      image: "IMG_1203",
+      heads: ["THE FATE OF THE ADUATUCI"],
+      footnotes: [
+        {
+          no: 24,
+          text: "T. Rice Holmes, Caesar's Conquest of Gaul. London, Oxford University Press, 1931. pp. 77-80.",
+        },
+      ],
+      notes: [
+        "English close of the Holmes quote (\"he told the men to open up their ranks … and all was still. / 'So ended this wild fight,—a soldiers' battle, but withal the battle of a great man. Within an hour it was over, fought and wellnigh lost and won.'\"²⁴).",
+        "THE FATE OF THE ADUATUCI begins (stronghold on the Meuse; brief surrender; \"but during the next night they\" — runs onto f.67). No Latin.",
+      ],
+    },
+    {
+      folio: 67,
+      image: "IMG_1204",
+      notes: [
+        'English close — carry-over ("violated their pledge and treacherously attacked the Romans. But Caesar was prepared for treachery. They were decisively defeated. To them, therefore, Caesar showed no mercy—fifty-three thousand of them, men, women, and children, were sold into slavery. Thus, disastrously, ended the Belgian conspiracy."). Rest of page blank (faint show-through). Story 3 END (55–67).',
+      ],
+    },
+  ],
+  grammarRefs: STORY_3_GRAMMAR_REFS,
+  lineCensus:
+    "running paragraphs with margin numbers 5–45 at intervals; line numbering restarts at 5 per story (photo-read 2026-10-28).",
+  specs: [
+    {
+      id: "sy-s3-vocab",
+      kind: "vocab-recall",
+      vocabScope: { sectionIds: ["part2-story-3-belgians"], lemmas: STORY_3_VOCAB_LEMMAS },
+      provenance: { book: "latin2", folio: 55 },
+    },
+    {
+      id: "sy-s3-translate-l2e",
+      kind: "translate-l2e",
+      vocabScope: { sectionIds: ["part2-story-3-belgians"] },
+      params: { frameId: "sy-s3-blocks" },
+      provenance: { book: "latin2", folio: 55 },
+    },
+    {
+      id: "sy-s3-gr637",
+      kind: "constructions-recall",
+      grammarRef: "637",
+      vocabScope: { sectionIds: ["part2-story-3-belgians"] },
+      provenance: { book: "latin2", folio: 56 },
+    },
+    {
+      id: "sy-s3-gr639",
+      kind: "constructions-recall",
+      grammarRef: "639",
+      vocabScope: { sectionIds: ["part2-story-3-belgians"] },
+      provenance: { book: "latin2", folio: 56 },
+    },
+    {
+      id: "sy-s3-gr665",
+      kind: "constructions-recall",
+      grammarRef: "665",
+      vocabScope: { sectionIds: ["part2-story-3-belgians"] },
+      provenance: { book: "latin2", folio: 57 },
+    },
+    {
+      id: "sy-s3-gr695",
+      kind: "constructions-recall",
+      grammarRef: "695",
+      vocabScope: { sectionIds: ["part2-story-3-belgians"] },
+      provenance: { book: "latin2", folio: 63 },
+    },
+  ],
+};
+
 /** The captured Path 1 stories, keyed by the LATIN2_STRUCTURE section id. */
 export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
   "part2-story-1-helvetii": STORY_1,
   "part2-story-2-german-peril": STORY_2,
+  "part2-story-3-belgians": STORY_3,
 };
