@@ -1,0 +1,1811 @@
+// Verbum — Latin 2 (Henle Second Year Latin, 1943): Path 1 story captures.
+//
+// ⚠️ READING CONTENT, NOT DRILL ANSWERS. Part II's adapted Caesar stories are
+// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–2 ARE
+// CAPTURED HERE. This file carries the captured story apparatus keyed by the
+// LATIN2_STRUCTURE Part II section ids, following the spine capture pattern
+// (LATIN2_SECTION_EXERCISES / LATIN2_SECTION_VOCAB in data/latin2.ts): keyed
+// map, section id → story; a section's status flips to "captured" when its
+// key appears here with pages.
+//
+// Owner directives encoded here (book doctrine rev 81; generation directive
+// 2026-11-21; capture method pull-don't-rephrase):
+//   • Latin text VERBATIM in natural reading chunks, macrons as printed,
+//     superscript footnote markers preserved in the text; marginal line
+//     numbers ride the chunk they anchor (lineNo), or the block's
+//     `marginalLines` where the photo-read pinned the numbers but not their
+//     word anchors (Story 2's running paragraphs).
+//   • WORDS TO REMEMBER blocks as VocabularyItem[] (latin = headword +
+//     genitive as printed; english = gloss; pronunciation = the book's own
+//     respelling where printed).
+//   • Footnotes VERBATIM, with their printed numbers; a footnote's Grammar §
+//     citation is mirrored into grammarRefs (printed §-numbers, never
+//     remapped to the 1980 Grammar numbering — that mapping is invention).
+//   • Plates / diagrams / feature boxes as one-liners in the page notes.
+//   • Drill material the story apparatus implies is recorded as ExerciseSpec
+//     fields for the live generators (engine/generators.ts) — never as
+//     transcribed exercises. No printed exercise is transcribed (the story
+//     apparatus prints none; its vocab, line-numbered Latin and §-refs are
+//     the generative scope).
+//   • OCR-uncertain readings stay as flags in the page notes, never silently
+//     corrected. "…" inside footnote text is the precapture's own elision of
+//     a longer footnote (the photo-read's shorthand), never the book's.
+//
+// Source: research/henle-owner-notes/latin2-path1-precapture.md (research
+// photo-reads of the owner's archive; IMG ids = provenance).
+//
+// Rendering seam: not yet wired — story sections are data-complete here;
+// the shell's open path (four-phase lesson) remains the Part IV spine's.
+
+import type { VocabularyItem } from "./latinLessons";
+import type { ExerciseSpec } from "../engine/exerciseSpec";
+
+/** One verbatim Latin reading chunk (a natural sentence/clause group). */
+export interface Latin2StoryChunk {
+  /** The Latin VERBATIM — macrons and superscript footnote markers as printed. */
+  text: string;
+  /** The marginal line number printed at this chunk (right-margin census). */
+  lineNo?: number;
+  /** Marginal line numbers printed within this block whose word anchors the
+   *  photo-read did not pin (running-paragraph set text). */
+  marginalLines?: number[];
+  /** The footnote markers this chunk carries (machine mirror of the
+   *  superscripts in `text`). */
+  footnoteNos?: number[];
+  /** Carry-over marker from the precapture (the chunk continues/continues
+   *  from the adjacent folio). */
+  runsOnto?: string;
+}
+
+/** One printed footnote, verbatim, with its printed number. */
+export interface Latin2StoryFootnote {
+  no: number;
+  /** The footnote text VERBATIM as printed. */
+  text: string;
+  /** Henle Grammar § numbers the footnote cites, as printed (e.g. "633" for
+   *  "Gr. 633") — never remapped to the 1980-Grammar numbering. */
+  grammarRefs?: string[];
+  /** Carry-over marker from the precapture (the footnote runs onto a folio). */
+  runsOnto?: string;
+}
+
+/** One folio of the story: everything the page carries. */
+export interface Latin2StoryPage {
+  folio: number;
+  /** The owner-archive image the page was read from (provenance). */
+  image?: string;
+  /** The page's printed heads/sub-heads, verbatim, in order. */
+  heads?: string[];
+  /** The page's Latin reading chunks, in print order. */
+  latin?: Latin2StoryChunk[];
+  /** The page's WORDS TO REMEMBER block (singular "WORD TO REMEMBER" where
+   *  the book prints one entry). */
+  wordsToRemember?: VocabularyItem[];
+  /** The page's footnotes, verbatim, in printed order. */
+  footnotes?: Latin2StoryFootnote[];
+  /** Apparatus one-liners: plates, diagrams, feature boxes, English-only
+   *  matter, OCR flags, W-t-R § citations. Flags are never silently applied. */
+  notes?: string[];
+}
+
+/** One captured story (a Part II Caesar reading). */
+export interface Latin2Story {
+  /** The LATIN2_STRUCTURE section id this capture fills. */
+  sectionId: string;
+  /** The book's own story head, verbatim. */
+  title: string;
+  /** Printed folio span of the story ([first, last], plates included). */
+  folioRange: [number, number];
+  /** The folios in print order (text pages and Latin-free plate pages). */
+  pages: Latin2StoryPage[];
+  /** Every Grammar § the story's apparatus cites, as printed, deduped. */
+  grammarRefs: string[];
+  /** The story's marginal-line census as the photo-read recorded it. */
+  lineCensus?: string;
+  /** Drill material the apparatus implies — ExerciseSpec records for the
+   *  live generators, ids namespaced sy-s{story}-*. No printed exercise is
+   *  transcribed anywhere in this file. */
+  specs: ExerciseSpec[];
+}
+
+/** Story 1's §-refs as printed (fn + W-t-R cites, deduped, print order). */
+const STORY_1_GRAMMAR_REFS = [
+  "81",
+  "331-332",
+  "567",
+  "633",
+  "639",
+  "731",
+  "761",
+  "771",
+  "774",
+  "823",
+  "915-917",
+  "917",
+  "920",
+  "921",
+];
+
+/** Story 1's W-t-R headwords (first form of each entry), in book order. */
+const STORY_1_VOCAB_LEMMAS = [
+  "Belgae",
+  "lingua",
+  "mercātor",
+  "praetereā",
+  "Germānus",
+  "Rhēnus",
+  "quā dē causā",
+  "Helvētius",
+  "quoque",
+  "Orgetorīx",
+  "cupiditās",
+  "conjūrātiō",
+  "Jūra",
+  "Sēquanus",
+  "Rhodanus",
+  "profectiō",
+  "lēgātiō",
+  "Haeduus",
+  "omnīnō",
+  "Bojī",
+  "domō",
+  "multō",
+  "fluō",
+  "Allobrogēs",
+  "rīpa",
+  "inquiunt",
+  "concēdō",
+  "spatium",
+  "intereā",
+  "perdūcō",
+  "castellum",
+  "mōs",
+  "sī",
+  "mūnītiō",
+  "Titus Labiēnus",
+  "circum",
+  "hiemō",
+  "quā",
+  "Alpēs",
+  "inde",
+  "extrā",
+  "jam",
+  "paene",
+  "cōnspectus",
+  "līberī",
+  "servitūs",
+  "explōrātor",
+  "quārtus",
+  "vērō",
+  "vigilia",
+  "nōndum",
+  "amplius",
+  "āvertō",
+  "fugitīvus",
+  "commūtō",
+  "convertō",
+  "ā novissimō agmine",
+  "īnsequor",
+  "triplex",
+  "veterānus",
+  "jugum",
+  "Gallia Citerior",
+  "sarcina",
+  "succēdō",
+  "tandem",
+  "dēfessus",
+  "circiter",
+  "claudō",
+  "latus",
+  "circumveniō",
+  "anceps",
+  "objiciō",
+  "conjiciō",
+  "supersum",
+  "triduum",
+  "dēditiō",
+  "prōjiciō",
+  "eō",
+  "poscō",
+  "perterreō",
+  "perfuga",
+];
+
+// ── Story 1 — 1. THE HELVETIAN DRIVE TO THE WEST (f.17–50) ───────────────
+
+const STORY_1: Latin2Story = {
+  sectionId: "part2-story-1-helvetii",
+  title: "1. THE HELVETIAN DRIVE TO THE WEST",
+  folioRange: [17, 50],
+  pages: [
+    {
+      folio: 17,
+      image: "IMG_1154",
+      heads: ["1. THE HELVETIAN DRIVE TO THE WEST", "THE SCENE OF OPERATIONS"],
+      footnotes: [
+        {
+          no: 1,
+          text:
+            "The Latin text is frequently simplified but it is based throughout on Caesar's own account.",
+        },
+      ],
+      notes: [
+        "English intro paras (pro-Roman/anti-Roman parties in every border tribe; Caesar's interference in the Helvetian affair = beginning of Roman imperialistic expansion into the whole of Gaul).",
+        "Closing italicized Latin: \"Bellum continenter gerunt!\"; mid-paragraph italic: triplex aciēs.",
+      ],
+    },
+    {
+      folio: 18,
+      image: "IMG_1155",
+      notes: [
+        'MGM plate "THE SHADOW OF A CONQUEROR FALLS ACROSS EUROPE" — Latin-free.',
+      ],
+    },
+    {
+      folio: 19,
+      image: "IMG_1156",
+      latin: [
+        {
+          text:
+            "Gallia¹ est omnis dīvīsa in partēs trēs quārum ūnam incolunt Belgae, aliam incolunt Aquītānī,² tertiam incolunt Gallī.",
+          footnoteNos: [1, 2],
+        },
+        {
+          text: "Hī³ omnēs linguā,⁴ lēgibus, aliīsque rēbus multīs inter sē differunt.",
+          footnoteNos: [3, 4],
+        },
+        { text: "Garumna⁵ flūmen Gallōs ab Aquītānīs² dīvidit.", footnoteNos: [5, 2] },
+        {
+          text: "Matrona⁶ et Sēquana⁷ Gallōs ā Belgīs dīvidunt.",
+          lineNo: 5,
+          footnoteNos: [6, 7],
+        },
+        {
+          text:
+            "Hōrum⁸ omnium fortissimī sunt Belgae⁹ nam ā prōvinciā nostrā longissimē absunt et mercātōrēs¹⁰ ad eōs nōn saepe veniunt.¹¹",
+          footnoteNos: [8, 9, 10, 11],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "Belgae, Belgārum", english: "the Belgians", gender: "m." },
+        { latin: "lingua, ae", english: "tongue, language" },
+        { latin: "mercātor, mercātōris", english: "merchant" },
+      ],
+      footnotes: [
+        {
+          no: 1,
+          text:
+            "Gallia . . . omnis: Gallia was used in two different meanings. In a wide sense (as used here) it included the lands of the Belgians, the Aquitanians, and the Gauls. In a narrow sense it meant the part of Gaul inhabited by the Gallī. Compare our use of America … By using omnis here Caesar makes it clear that he is using Gallia in a wide sense. Translate: Gaul, taken as a whole . . .",
+        },
+        { no: 2, text: "Aquītānī, Aquītānōrum, the Aquitanians (ăk wī tā'nī ăns)." },
+        { no: 3, text: "What are the antecedents of hī?" },
+        {
+          no: 4,
+          text:
+            "The Aquitanians spoke Spanish dialects; the language of the Gauls and Belgians is related to Welsh.",
+        },
+        { no: 5, text: "Garumna, ae, Garonne, a river." },
+        { no: 6, text: "Matrona, ae, Marne, a river." },
+        { no: 7, text: "Sēquana, ae, Seine, a river." },
+        { no: 8, text: "Name the antecedents of hōrum." },
+        {
+          no: 9,
+          text:
+            "King Albert of Belgium quoted this sentence to his people during the German invasion of 1914.",
+        },
+        {
+          no: 10,
+          text: "Roman businessmen were trading in Gaul long before the Roman conquest.",
+        },
+        {
+          no: 11,
+          text:
+            "Thus the Belgians were less influenced by the civilization and luxury in-",
+          runsOnto: "f.20",
+        },
+      ],
+    },
+    {
+      folio: 20,
+      image: "IMG_1157",
+      heads: ["THE 'FIGHTING' HELVETIANS"],
+      latin: [
+        {
+          text:
+            "Praetereā, proximi sunt Germānīs, quī trāns Rhēnum incolunt, quībuscum continenter¹² bellum gerunt.¹³",
+          footnoteNos: [12, 13],
+        },
+        {
+          text:
+            "Quā dē causā Helvētiī quoque reliquōs Gallōs¹⁴ virtūte superant, nam saepe cum Germānīs contendunt.¹⁵",
+          lineNo: 10,
+          footnoteNos: [14, 15],
+        },
+        {
+          text:
+            "Aut enim suīs fīnibus eōs prohibent, aut ipsī in eōrum fīnibus bellum gerunt.",
+        },
+      ],
+      wordsToRemember: [
+        { latin: "praetereā", english: "besides, furthermore", type: "adv." },
+        { latin: "Germānus, ī", english: "German" },
+        { latin: "Rhēnus, ī", english: "Rhine, the river" },
+        { latin: "quā dē causā", english: "lit., for which reason; wherefore, therefore" },
+        { latin: "Helvētius, ī", english: "Helvetian", pronunciation: "hēl vē'shăn" },
+        { latin: "quoque", english: "also", type: "adv." },
+      ],
+      footnotes: [
+        {
+          no: 11,
+          text:
+            "…in-troduced by the Romans and led, therefore, a hardier and simpler life. How would this help explain omnium fortissimī? The Romans had had a province in southern Gaul for over sixty years (since 121 B.C.).",
+          runsOnto: "continuation from f.19",
+        },
+        {
+          no: 12,
+          text: "continenter, adv., without interruption, continuously, continually.",
+        },
+        {
+          no: 13,
+          text:
+            "The old, old story noted here by Caesar has remained true ever since. The Rhine and the land about it (Alsace, Lorraine, the Saar Valley) have been the prize of many a struggle … Maginot Line and the Siegfried Line … battle once more surged through these lands.",
+        },
+        {
+          no: 14,
+          text:
+            "Is Gallōs used here to refer to the inhabitants of Gallia omnis or of the tertia pars?",
+        },
+        {
+          no: 15,
+          text:
+            "The Rhine was regarded as the natural boundary of the German lands, but the Germans were pressing hard against the frontier … Thus the Germans were carrying out a policy of subjugation and conquest in Gaul and so were direct rivals of Caesar and the Roman power. Caesar would have to meet this threat as well.",
+        },
+      ],
+    },
+    {
+      folio: 21,
+      image: "IMG_1158",
+      heads: ["ORGETORIX CONSPIRES TO BECOME DICTATOR OF ALL GAUL"],
+      latin: [
+        {
+          text: "Apud Helvētiōs longē nōbilissimus et dītissimus¹⁶ fuit Orgetorīx.¹⁷",
+          footnoteNos: [16, 17],
+        },
+        {
+          text: "Is, rēgnī cupiditāte inductus, conjūrātiōnem nōbilitātis¹⁸ fēcit.",
+          lineNo: 15,
+          footnoteNos: [18],
+        },
+        { text: "Tōtīus enim Galliae imperium cupīvit." },
+        {
+          text:
+            "Helvētiī locī nātūrā undique continentur; ūnā ex¹⁹ parte flūmine Rhēnō, lātissimō²⁰ atque altissimō, quī Helvētiōs ā Germānīs dīvidit; alterā ex parte monte Jūrā altissimō, quī Sēquanōs ab Helvētiīs dīvidit; tertiā ex parte lacū²¹ Lemannō²² et flūmine Rhodanō, quī prōvinciam nostram ab Helvētiīs dīvidit.",
+          lineNo: 20,
+          footnoteNos: [19, 20, 21, 22],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "Orgetorīx, Orgetorīgis", english: "Orgetorix", pronunciation: "ôr jet'ŏ rīks" },
+        { latin: "cupiditās, cupiditātis", english: "desire, eagerness" },
+        { latin: "conjūrātiō, conjūrātiōnis", english: "conspiracy, plot" },
+        { latin: "Jūra, ae", english: "the Jura Mountains", pronunciation: "joo'rä" },
+        { latin: "Sēquanus, ī", english: "Sequanian", pronunciation: "sē kwā'nī ăm" },
+        { latin: "Rhodanus, ī", english: "the Rhone, a river", pronunciation: "rōn" },
+      ],
+      footnotes: [
+        { no: 16, text: "dītissimus, a, um, richest, wealthiest." },
+        {
+          no: 17,
+          text:
+            "What would be the normal position of the word Orgetorīx? Notice how the unusual position emphasizes the important character.",
+        },
+        { no: 18, text: "nōbilitās, nōbilitātis, the nobility." },
+        {
+          no: 19,
+          text:
+            "Note that a short preposition often stands between its object and a modifying adjective. Find the boundaries of the Helvetian lands on the map, page 22.",
+        },
+        {
+          no: 20,
+          text:
+            "When the Latin superlative is used alone (without omnium) it is generally best translated by very. Thus, very wide, not widest.",
+        },
+        { no: 21, text: "lacus, ūs, lake." },
+        { no: 22, text: "Lemannus, ī, (the lake) of Geneva." },
+      ],
+    },
+    {
+      folio: 22,
+      image: "IMG_1159",
+      notes: [
+        'Full-page map "The Land toward which the Helvetians Directed Their March" — Latin-free.',
+      ],
+    },
+    {
+      folio: 23,
+      image: "IMG_1160",
+      heads: [
+        "THE HELVETIANS AGREE TO THE PROPOSAL OF ORGETORIX",
+        "THE SECRET DIPLOMACY OF ORGETORIX",
+      ],
+      latin: [
+        { text: "Quā dē causā nōn facile fīnitimīs bellum īnferre poterant." },
+        { text: "Bellī autem atque glōriae cupidī erant." },
+        {
+          text:
+            "Itaque hīs rēbus adductī et auctōritāte Orgetorīgis permōtī, cōnstituērunt dē fīnibus suīs cum omnibus cōpiīs exīre.",
+        },
+        {
+          text: "Omnia quae ad profectiōnem pertinēbant comparāvērunt.²³",
+          lineNo: 25,
+          footnoteNos: [23],
+        },
+        {
+          text: "Jūmentōrum²⁴ et carrōrum²⁵ quam maximum numerum parāvērunt.",
+          footnoteNos: [24, 25],
+        },
+        { text: "Magnam cōpiam frūmentī parāvērunt." },
+        {
+          text: "Cum proximīs cīvitātibus pācem et amīcitiam cōnfīrmāvērunt.",
+          lineNo: 30,
+        },
+        { text: "Orgetorīx lēgātiōnem ad cīvitātēs fīnitimās suscēpit." },
+        {
+          text:
+            "Casticus,²⁶ Sēquanus, auctōritāte Orgetorīgis inductus, rēgnum in cīvitāte suā occupāre cōnstituit.",
+          footnoteNos: [26],
+        },
+        {
+          text:
+            "Dumnorīx,²⁷ Haeduus, quoque ab Orgetorīge inductus, rēgnum in cīvitāte suā occupāre cōnstituit.²⁸",
+          lineNo: 35,
+          footnoteNos: [27, 28],
+          runsOnto: "footnote 28 continues (tail not re-seen — verify)",
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "profectiō, profectiōnis",
+          english: "setting out, departure (cf. proficīscor, depart)",
+        },
+        { latin: "lēgātiō, lēgātiōnis", english: "embassy, legation (cf. lēgātus)" },
+        { latin: "Haeduus, ī", english: "Haeduan", pronunciation: "hēd'ú ăm" },
+      ],
+      footnotes: [
+        {
+          no: 23,
+          text:
+            "The Helvetians planned to make their preparations in two years. They intended to set out in 58 B.C.",
+        },
+        { no: 24, text: "jūmentum, ī, yoke-animal (cattle, mules, and horses)." },
+        { no: 25, text: "carrus, ī, wagon, cart." },
+        { no: 26, text: "Casticus, ī, Casticus, a Sequanian noble." },
+        {
+          no: 27,
+          text: "Dumnorīx, Dumnorīgis, Dumnorix (dŭm'nó rīks), an Haeduan noble.",
+        },
+        {
+          no: 28,
+          text:
+            "Orgetorix used the opportunity thus afforded to make secret agreements with Casticus and Dumnorix for the conquest and partition of Gaul. He in-",
+          runsOnto: "f.25? (tail not re-seen — verify at capture)",
+        },
+      ],
+    },
+    {
+      folio: 25,
+      image: "IMG_1162",
+      heads: ["THE HELVETIANS CONTINUE THEIR PLANS", "THEY DECIDE TO TREK THROUGH THE ROMAN PROVINCE"],
+      latin: [
+        {
+          text:
+            "Post Orgetorīgis mortem, Helvētiī tamen id quod cōnstituerant facere cōnābantur.",
+        },
+        { text: "Ex fīnibus suīs cum omnibus cōpiīs exīre parābant." },
+        {
+          text:
+            "Cum omnia quae ad profectiōnem pertinent parāvissent, oppida sua omnia incēndērunt.³⁰",
+          lineNo: 45,
+          footnoteNos: [30],
+        },
+        {
+          text:
+            "Praetereā frūmentum omne praeter id quod³¹ sēcum ferre cōnstituerant incēndērunt.",
+          footnoteNos: [31],
+        },
+        {
+          text:
+            "Rauracī³² et Tulingī³³ et Latobrīgī,³⁴ fīnitimī, ab Helvētiīs inductī, cum eīs exiērunt.",
+          lineNo: 50,
+          footnoteNos: [32, 33, 34],
+        },
+        { text: "Helvētiī Bojōs quoque sociōs sibi jungēbant." },
+        {
+          text:
+            "Erant omnīnō itinera duo quibus itineribus domō exīre possent;³⁵ ūnum per Sēquanōs, angustum et difficile,³⁶ inter montem Jūram",
+          footnoteNos: [35, 36],
+          runsOnto: "f.26 (\"et flūmen Rhodanum …\")",
+        },
+      ],
+      wordsToRemember: [
+        { latin: "omnīnō", english: "in all, altogether, entirely", type: "adv." },
+        { latin: "Bojī, Bojōrum", english: "the Boii", pronunciation: "boi'ī" },
+        { latin: "domō", english: "from home" },
+      ],
+      footnotes: [
+        {
+          no: 30,
+          text:
+            "The Helvetians burned twelve towns and four hundred villages before setting out. … Napoleon III, who made a thorough study of Caesar's campaign, estimated that the Helvetians would need 6,000 wagons and 24,000 yoke animals (jūmenta). Their baggage train would stretch seventy-nine miles in single file.",
+        },
+        { no: 31, text: "They planned to take provisions for three months." },
+        { no: 32, text: "Rauracī, Rauracōrum, the Rauraci (ró'rā sī)." },
+        { no: 33, text: "Tulingī, Tulingōrum, the Tulingī (tŭ lĭn'jī)." },
+        { no: 34, text: "Latobrīgī, Latobrīgōrum, the Latobrigī (lā töb'rī jī)." },
+        {
+          no: 35,
+          text: "possent; subjunctive in a relative characteristic clause, Gr. 633.",
+          grammarRefs: ["633"],
+        },
+        {
+          no: 36,
+          text:
+            "This road ran along the north bank of the Rhone into the territory of the Sequani. The road itself was so narrow that the wagons could scarcely get",
+          runsOnto: "f.26",
+        },
+      ],
+      notes: [
+        "⚠ fn 29 not seen in this page's block — numbering jumps 28→30 on the photo; verify fn 29 exists (possibly on f.24 illus page).",
+        "OCR: faint tiny superscript after \"domō\" in the \"Erant omnīnō\" line — read as noise at this resolution; footnotes run 30–36 so any marker there would be anomalous; re-check at capture.",
+        "W-t-R line \"domō\" cites Gr. 915-917 (recorded in the story's grammarRefs).",
+      ],
+    },
+    {
+      folio: 26,
+      image: "IMG_1163",
+      heads: ["THE NEWS REACHES CAESAR. HE ACTS SWIFTLY"],
+      latin: [
+        {
+          text:
+            "et flūmen Rhodanum; alterum per prōvinciam nostram, multō facilius.",
+          lineNo: 55,
+          runsOnto: "carry-over from f.25",
+        },
+        {
+          text:
+            "Nam facile trānsīre potuērunt Rhodanum, quī fluit inter fīnēs Helvētiōrum et Allobrogum quī nūper ab Rōmānīs pācātī erant.",
+        },
+        {
+          text:
+            "Extrēmum oppidum Allobrogum proximumque Helvētiōrum fīnibus est Genava.³⁷",
+          footnoteNos: [37],
+        },
+        { text: "Ex eō oppidō pōns ad Helvētiōs pertinet.", lineNo: 60 },
+        { text: "Itaque Helvētiī per fīnēs Allobrogum īre cōnstituērunt." },
+        {
+          text:
+            "Cum omnēs rēs ad profectiōnem comparāvissent, diem dīxērunt,³⁸ quā diē ad rīpam Rhodanī omnēs convenīrent.³⁹",
+          footnoteNos: [38, 39],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "multō", english: "much, by much" },
+        { latin: "fluō, fluere, flūxī", english: "flow (cf. fluid)", type: "3, intr." },
+        { latin: "Allobrogēs, Allobrogum", english: "the Allobroges", pronunciation: "ă lŏb'rō jēz" },
+        { latin: "rīpa, ae", english: "bank (of a river)" },
+      ],
+      footnotes: [
+        {
+          no: 36,
+          text:
+            "…through in single file. An enemy could therefore easily block the pass (the Pas de l'Ecluse). … there was but one legion (4,000-6,000 men) in the province and the new governor, Julius Caesar, had not yet come up from Rome.",
+          runsOnto: "continuation from f.25",
+        },
+        { no: 37, text: "Genava, ae, Geneva." },
+        {
+          no: 38,
+          text:
+            "dīcō, dīcere, dīxī, dictus, 3, tr., say, tell. When used with diēs, dīcō means set a day.",
+        },
+        {
+          no: 39,
+          text:
+            "quā diē . . . convenīrent; relative characteristic clause, Gr. 633; diē is ablative of time, Gr. 920.",
+          grammarRefs: ["633", "920"],
+        },
+      ],
+      notes: [
+        "English intro para (368,000 persons; danger of clashes) runs onto f.27.",
+        "W-t-R line \"multō\" cites Gr. 771 (recorded in the story's grammarRefs).",
+      ],
+    },
+    {
+      folio: 27,
+      image: "IMG_1164",
+      heads: ["THE HELVETIANS ATTEMPT NEGOTIATIONS"],
+      latin: [
+        { text: "Ea rēs Caesarī nūntiāta est.⁴⁰", footnoteNos: [40] },
+        {
+          text:
+            "Contendit ab urbe⁴¹ proficīscī et quam maximīs potuit itineribus in Galliam Ulteriōrem contendit.",
+          lineNo: 65,
+          footnoteNos: [41],
+        },
+        { text: "Ad Genavam⁴² pervēnit.⁴³", footnoteNos: [42, 43] },
+        {
+          text:
+            "Prōvinciae tōtī quam maximum potuit mīlitum numerum imperāvit (erat omnīnō in Galliā Ulteriōre legiō ūna).⁴⁴",
+          footnoteNos: [44],
+        },
+        {
+          text: "Pontem quī ex Helvētiīs ad Genavam⁴² pertinēbat rescindī⁴⁵ jussit.",
+          lineNo: 70,
+          footnoteNos: [42, 45],
+        },
+        {
+          text:
+            "Helvētiī cum dē ējus adventū certiōrēs factī essent, lēgātōs, nōbilissimōs cīvitātis, ad eum mīsērunt.",
+        },
+        {
+          text: "\"Sine ūllā injūriā,\" inquiunt, \"iter per prōvinciam faciēmus.",
+        },
+        { text: "Aliud iter habēmus nūllum.\"" },
+      ],
+      wordsToRemember: [{ latin: "inquiunt", english: "they say, they said" }],
+      footnotes: [
+        { no: 40, text: "This was about the middle of March, 58 B.C." },
+        { no: 41, text: "Caesar had not yet taken over his governorship and was still at Rome." },
+        { no: 42, text: "Genava, ae, Geneva." },
+        {
+          no: 43,
+          text:
+            "This was about a week after his departure from Rome. He is said to have covered ninety miles a day—no mean speed for those days.",
+        },
+        {
+          no: 44,
+          text:
+            "The regulation strength of a legion was 6,000 men; its actual strength was frequently as low as 4,000.",
+        },
+        {
+          no: 45,
+          text:
+            "rescindō, rescindere, rescidī, rescissus, 3, tr., cut away, break down, destroy.",
+        },
+      ],
+      notes: ["The W-t-R head on this page is printed singular: WORD TO REMEMBER."],
+    },
+    {
+      folio: 29,
+      image: "IMG_1166",
+      heads: ["CAESAR PLAYS FOR TIME", "CAESAR BUILDS A LINE OF DEFENSE"],
+      latin: [
+        { text: "Caesar hoc sē nōn concēdere dēbēre putābat." },
+        {
+          text:
+            "Memoriā enim tenēbat Helvētiōs cōnsulem Rōmānum occīdisse exercitumque ējus pepulisse atque superāvisse.⁴⁶",
+          lineNo: 75,
+          footnoteNos: [46],
+        },
+        {
+          text:
+            "Itaque nōn existimābat Helvētiōs sine ūllā injūriā per prōvinciam iter factūrōs esse.",
+        },
+        {
+          text:
+            "Tamen, ut spatium intercēdere⁴⁷ possent dum⁴⁸ mīlitēs quōs imperāverat convenīrent, lēgātīs respondit sē dē hāc rē dēliberātūrum⁴⁹ esse.",
+          lineNo: 80,
+          footnoteNos: [47, 48, 49],
+        },
+        {
+          text: "\"Revertite,\"⁵⁰ inquit, \"ad Īdūs Aprīlēs.\"⁵¹",
+          footnoteNos: [50, 51],
+        },
+        {
+          text:
+            "Intereā, eā legiōne quam sēcum habēbat mīlitibusque⁵² quī ex prōvinciā convēnerant, ā lacū⁵³ Lemannō,⁵⁴ quī in flūmen Rhoda-",
+          footnoteNos: [52, 53, 54],
+          runsOnto: "f.30 (\"num fluit …\")",
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "concēdō, concēdere, concessī, concessus",
+          english: "withdraw, yield, allow",
+          type: "3, tr. and intr.",
+        },
+        { latin: "spatium, ī", english: "space, extent, interval" },
+        { latin: "intereā", english: "meanwhile", type: "adv." },
+      ],
+      footnotes: [
+        {
+          no: 46,
+          text:
+            "In 107 B.C. one of the Helvetian tribes had defeated a Roman army and compelled the survivors to pass \"under the yoke.\" The \"yoke\" was erected by placing a javelin across two upright javelins. Passing under the yoke was a symbol of surrender.",
+        },
+        {
+          no: 47,
+          text: "intercēdō, intercēdere, intercessī, intercessum, 3, intr., intervene.",
+        },
+        { no: 48, text: "dum, conj., until; Gr. 567.", grammarRefs: ["567"] },
+        { no: 49, text: "dēliberō, 1, intr., consider, deliberate." },
+        { no: 50, text: "revertite: return; imperative plural." },
+        {
+          no: 51,
+          text:
+            "ad Īdūs Aprīlēs: on the Ides of April, that is, the 13th of April; by our calendar, the 9th.",
+        },
+        { no: 52, text: "eā legiōne . . . mīlitibusque; ablative of means, Gr. 774.", grammarRefs: ["774"] },
+        { no: 53, text: "lacus, ūs, lake." },
+        { no: 54, text: "Lemannus, ī, (the lake) of Geneva." },
+      ],
+    },
+    {
+      folio: 30,
+      image: "IMG_1167",
+      heads: ["CAESAR'S ANSWER", "THE HELVETIANS ATTEMPT A CROSSING"],
+      latin: [
+        {
+          text:
+            "num fluit, ad montem Jūram, quī fīnēs Sēquanōrum ab Helvētiīs dīvidit, mīlia⁵⁵ passuum ūndēvīgintī⁵⁶ mūrum fossamque perdūxit.⁵⁷",
+          footnoteNos: [55, 56, 57],
+          runsOnto: "carry-over from f.29",
+        },
+        {
+          text:
+            "Praesidia dispōsuit et castella mūnīvit quō facilius Helvētiōs prohibēre posset.",
+          lineNo: 90,
+        },
+        {
+          text:
+            "Cum ea diēs quam cum lēgātīs cōnstituerat vēnisset et lēgātī ad eum revētissent, Caesar negāvit sē mōre populī Rōmānī ūllī posse iter per prōvinciam dare.",
+        },
+        {
+          text: "\"Sī flūmen,\" inquit, \"trānsīre cōnābiminī, prohibēbō!\"",
+        },
+        {
+          text:
+            "Itaque Helvētiī flūmen Rhodanum trānsīre cōnātī sunt, sed operis mūnītiōne⁵⁸ et tēlīs repulsī sunt.",
+          lineNo: 95,
+          footnoteNos: [58],
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "perdūcō, perdūcere, perdūxī, perductus",
+          english: "lead through, construct, influence, prolong",
+          type: "3, tr.",
+        },
+        { latin: "castellum, ī", english: "fort" },
+        {
+          latin: "mōs, mōris",
+          english: "manner, custom; mōre, according to (the) custom",
+          gender: "m.",
+        },
+        { latin: "sī", english: "if", type: "conj." },
+        { latin: "mūnītiō, mūnītiōnis", english: "fortification" },
+      ],
+      footnotes: [
+        { no: 55, text: "mīlia; accusative of extent of space, Gr. 761.", grammarRefs: ["761"] },
+        { no: 56, text: "ūndēvīgintī, nineteen." },
+        {
+          no: 57,
+          text:
+            "Caesar fortified the southern bank of the river for a distance of nineteen miles … The military advantages which Roman engineering gave the legions is evident in the construction of fortifications and in siege operations throughout the campaign in Gaul.",
+        },
+        { no: 58, text: "operis mūnītiōne: by the fortifications." },
+      ],
+      notes: [
+        "OCR: \"revētissent\" printed as such on the photo (regular spelling would be revertissent — the printed type here reads revētissent/vētissent; print AS SEEN at capture, verify from photo).",
+      ],
+    },
+    {
+      folio: 31,
+      image: "IMG_1168",
+      heads: [
+        "THE HELVETIANS TRY THE OTHER ROAD",
+        "CAESAR LEARNS THE ENEMY'S PLANS",
+        "CAESAR RAISES REINFORCEMENTS",
+      ],
+      latin: [
+        { text: "Relinquēbātur ūna per Sēquanōs via." },
+        {
+          text: "Sēquanī, auctōritāte Haeduōrum inductī,⁵⁹ iter per fīnēs suōs Helvētiīs dedērunt.",
+          footnoteNos: [59],
+        },
+        {
+          text:
+            "Sēquanī et Helvētiī obsidēs inter sē dedērunt: Sēquanī nē itinere Helvētiōs prohibērent, Helvētiī ut sine injūriā per eōrum fīnēs trānsīrent.",
+          lineNo: 100,
+        },
+        {
+          text:
+            "Caesar certior factus est Helvētiōs cōnstituisse per agrum Sēquanōrum et Haeduōrum iter in Santonum⁶⁰ fīnēs facere.",
+          footnoteNos: [60],
+        },
+        {
+          text: "Santonēs⁶⁰ nōn longē ā Tolōsātium⁶¹ fīnibus absunt.",
+          lineNo: 105,
+          footnoteNos: [60, 61],
+        },
+        { text: "Haec cīvitās est in prōvinciā." },
+        {
+          text: "Itaque Caesar intellegēbat magnum perīculum prōvinciae futūrum esse.⁶²",
+          footnoteNos: [62],
+        },
+        {
+          text: "Hāc dē causā eī mūnītiōnī quam fēcerat Titum Labiēnum, lēgā-",
+          runsOnto: "f.32 (\"tum, praefēcit\")",
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "Titus (ī) Labiēnus (ī)",
+          english:
+            "Titus Labienus, Caesar's most trusted lieutenant, a man of courage and sound military judgment.",
+          pronunciation: "tī'tŭs lāb ī ē'nŭs",
+        },
+      ],
+      footnotes: [
+        {
+          no: 59,
+          text:
+            "The Sequanians at first refused permission to the Helvetians, who then asked the Haedui to use their influence for them with the Sequanians.",
+        },
+        { no: 60, text: "Santonēs, Santonum, the Santones (săn'tō nēz)." },
+        {
+          no: 61,
+          text:
+            "Tolōsātēs, Tolōsātium, the Tolosates (tōl ó sā'tēz), the inhabitants of Tolosa (modern Toulouse).",
+        },
+        {
+          no: 62,
+          text:
+            "There were no natural barriers between the lands of the Santones and the province. Raids could easily be made into Roman territory.",
+        },
+      ],
+    },
+    {
+      folio: 32,
+      image: "IMG_1169",
+      latin: [
+        {
+          text: "tum, praefēcit; ipse in Italiam magnīs itineribus⁶³ contendit.",
+          lineNo: 110,
+          footnoteNos: [63],
+          runsOnto: "carry-over from f.31 — sentence join \"lēgā-|tum, praefēcit\"",
+        },
+        {
+          text: "In Italiā duās legiōnēs cōnscrīpsit, et trēs quae circum Aquilejam⁶⁴",
+          footnoteNos: [64],
+          runsOnto: "f.33 (\"hiemābant …\")",
+        },
+      ],
+      wordsToRemember: [{ latin: "circum", english: "around", type: "prep. w. acc." }],
+      footnotes: [
+        {
+          no: 63,
+          text:
+            "Magna itinera or maxima itinera were forced marches; i.e., more than the usual distance was covered daily. The average daily march was twelve to fifteen miles; a forced march would be about eighteen to twenty-five miles. …",
+        },
+        {
+          no: 64,
+          text:
+            "Aquileja, ae, Aquileia (ăk wī lē'yă), a Roman town near modern Trieste. See map, page 22.",
+        },
+      ],
+      notes: [
+        "Illustration (British column, —Picture, Inc.): \"A British column here winds its way into hostile territory on India's northwest frontier much as Caesar's agmen wound through the hostile Alps to the relief of the Haedui. On the outposts of empire, when mechanized equipment cannot be used, the task of the foot soldier is ever the same.\"",
+        "OCR: sentence join \"lēgā-|tum, praefēcit\" — the printed f.32 line begins mid-word \"tum,\" so the f.31/f.32 join reads \"lēgātum, praefēcit\" as printed (no visible \"suum\"); verify both photos at capture.",
+      ],
+    },
+    {
+      folio: 33,
+      image: "IMG_1170",
+      heads: ["HE FIGHTS HIS WAY THROUGH THE ALPS AND PENETRATES INTO NON-ROMAN TERRITORY"],
+      latin: [
+        {
+          text:
+            "hiemābant ex hībernīs dūxit et, quā proximum iter in Ulteriōrem Galliam per Alpēs erat, cum hīs quīnque⁶⁵ legiōnibus īre contendit.",
+          footnoteNos: [65],
+          runsOnto: "carry-over from f.32",
+        },
+        {
+          text:
+            "Ibi Ceutrōnēs⁶⁶ et aliī quī Alpēs incolēbant, itinere exercitum prohibēre cōnābantur.",
+          lineNo: 115,
+          footnoteNos: [66],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "hiemō", english: "winter, spend the winter", type: "1, intr." },
+        { latin: "quā", english: "where", type: "relative adv." },
+        { latin: "Alpēs, Alpium", english: "the Alps" },
+      ],
+      footnotes: [
+        { no: 65, text: "quīnque, five." },
+        {
+          no: 66,
+          text:
+            "Ceutrōnēs, Ceutrōnum, the Ceutrones (sū'trō nēz), a wild mountain tribe dwelling in the Alps.",
+        },
+      ],
+      notes: [
+        'Photo (Keystone View Co.): "Before the days of the jeep and the airplane the Alps were Italy\'s natural barrier to invasion, and yet across them Hannibal, Caesar, and Napoleon led victorious armies in history-making marches."',
+      ],
+    },
+    {
+      folio: 34,
+      image: "IMG_1171",
+      notes: [
+        'Campaign map: "Route followed by the Helvetians after Caesar blocked their passage of the Rhone" (Arar/Rhodanus/Lacus Lemannus/Genava/Octodurus/Jura Mons) — Latin-free.',
+      ],
+    },
+    {
+      folio: 35,
+      image: "IMG_1172",
+      latin: [
+        {
+          text: "Hōs omnēs multīs proeliīs pepulit et in prōvinciam diē⁶⁷ septimō⁶⁸ pervēnit.",
+          footnoteNos: [67, 68],
+        },
+        {
+          text:
+            "Inde in Allobrogum fīnēs, ab Allobrogibus in Segusiāvōs⁶⁹ exercitum dūxit.",
+          footnoteNos: [69],
+        },
+        { text: "Hī sunt extrā prōvinciam trāns Rhodanum prīmī.", lineNo: 120 },
+        {
+          text:
+            "Helvētiī jam per angustiās et fīnēs Sēquanōrum suās cōpiās trādūxerant, et in Haeduōrum fīnēs pervēnerant, eōrumque agrōs vastābant.",
+        },
+        { text: "Haeduī sē suaque ab eīs dēfendere nōn poterant." },
+        {
+          text: "Itaque lēgātōs ad Caesarem mīsērunt quī auxilium rogārent.",
+          lineNo: 125,
+        },
+        { text: "Lēgātī, \"Amīcī populī Rōmānī,\" inquiunt, \"sumus." },
+        {
+          text:
+            "Paene in cōnspectū vestrī exercitūs, agrī vastārī, līberī in servitūtem dūcī, oppida expugnārī nōn dēbent.",
+        },
+        {
+          text:
+            "Allobrogēs quoque, quī trāns Rhodanum agrōs habēbant, fugā sē ad Caesarem recēpērunt.",
+          lineNo: 130,
+        },
+      ],
+      wordsToRemember: [
+        { latin: "inde", english: "thence, from that place, from there", type: "adv." },
+        { latin: "extrā", english: "outside, beyond", type: "prep. w. acc." },
+        { latin: "jam", english: "already, now", type: "adv." },
+        { latin: "paene", english: "almost, nearly", type: "adv." },
+        { latin: "cōnspectus, ūs", english: "sight" },
+        { latin: "līberī, līberōrum", english: "children" },
+        { latin: "servitūs, servitūtis", english: "slavery (cf. servitude)" },
+      ],
+      footnotes: [
+        { no: 67, text: "diē; ablative of time when, Gr. 921.", grammarRefs: ["921"] },
+        { no: 68, text: "septimus, a, um, seventh." },
+        {
+          no: 69,
+          text:
+            "Segusiāvī, Segusiāvōrum, the Segusiavi (sé gú shā'vī), a tribe friendly to the Romans, amīcī populī Rōmānī. Caesar now had six legions (perhaps 25,000 men) and some Gallic cavalry. The Helvetians could put about 92,000 fighting men in the field. Caesar led his reinforced army into non-Roman territory. By this action he proclaimed to the Gauls that, when Roman interests demanded it, he would follow a policy of armed interference.",
+        },
+      ],
+    },
+    {
+      folio: 36,
+      image: "IMG_1173",
+      heads: ["A SURPRISE ATTACK"],
+      latin: [
+        {
+          text:
+            "Quibus rēbus adductus Caesar sociōs adjuvāre atque Helvētiōs vī prohibēre cōnstituit.",
+        },
+        {
+          text:
+            "Flūmen est Arar,⁷⁰ quod per fīnēs Haeduōrum et Sēquanōrum in Rhodanum fluit.",
+          footnoteNos: [70],
+        },
+        { text: "Id flūmen Helvētiī trānsībant.", lineNo: 135 },
+        {
+          text:
+            "Dē hāc rē per explōrātōrēs Caesar certior factus est trēs jam partēs cōpiārum Helvētiōs id flūmen trādūxisse; quārtam vērō partem reliquam esse.",
+        },
+        {
+          text:
+            "Dē tertiā vigiliā⁷¹ cum legiōnibus tribus ē castrīs profectus, ad eam partem pervēnit⁷² quae nōndum flūmen trānsierat.",
+          lineNo: 140,
+          footnoteNos: [71, 72],
+        },
+        { text: "Eōs impedītōs aggressus, magnam partem eōrum interfēcit." },
+        {
+          text: "Reliquī sē fugae mandāvērunt, atque in proximās silvās⁷³ abdidērunt.",
+          footnoteNos: [73],
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "explōrātor, explōrātōris",
+          english: "scout. The explōrātōrēs were mounted patrols.",
+        },
+        { latin: "quārtus, a, um", english: "fourth" },
+        { latin: "vērō", english: "in truth, but, however", type: "adv." },
+        {
+          latin: "vigilia, ae",
+          english:
+            "watch. The Romans divided the time from sunset to sunrise into four 'watches.'",
+        },
+        { latin: "nōndum", english: "not yet", type: "adv." },
+      ],
+      footnotes: [
+        { no: 70, text: "Arar, Araris, m., the Saone (sōn), a river." },
+        {
+          no: 71,
+          text:
+            "dē tertiā vigiliā: during the third watch (notice the meaning of dē in such phrases); i.e., after midnight.",
+        },
+        {
+          no: 72,
+          text:
+            "Caesar was able to advance upon them so unexpectedly because his movements were masked by rising ground. Every great general—Hannibal, Caesar, Napoleon—has owed a great deal of his superiority to rapidity of movement … Those who had not yet crossed the river belonged to the Tigurine clan.",
+        },
+        {
+          no: 73,
+          text:
+            "in . . . silvās; the accusative is used because the Helvetians hid themselves by fleeing; hence motion is implied in abdidērunt.",
+        },
+      ],
+    },
+    {
+      folio: 37,
+      image: "IMG_1174",
+      heads: ["THE HELVETIANS PARLEY", "CAESAR TURNS ASIDE FOR SUPPLIES. THE ENEMY FOLLOWS"],
+      latin: [
+        {
+          text:
+            "Post hoc proelium, ut reliquās cōpiās Helvētiōrum cōnsequī posset, pontem in Ararī⁷⁴ fēcit, atque ita exercitum trādūxit.⁷⁵",
+          lineNo: 145,
+          footnoteNos: [74, 75],
+        },
+        {
+          text:
+            "Ā Bībractī,⁷⁶ oppidō Haeduōrum longē maximō, nōn amplius mīlibus passuum duodēvīgintī⁷⁷ aberat.",
+          footnoteNos: [76, 77],
+        },
+        {
+          text: "Itaque iter ab Helvētiīs āvertit, ac Bībracte⁷⁸ īre contendit.",
+          footnoteNos: [78],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "amplius", english: "more", type: "adv." },
+        {
+          latin: "āvertō, āvertere, āvertī, āversus",
+          english: "turn away, turn aside",
+          type: "3, tr.",
+        },
+      ],
+      footnotes: [
+        { no: 74, text: "Ararī; the ablative of Arar, Araris, m., the Saone." },
+        {
+          no: 75,
+          text:
+            "Caesar constructed a pontoon bridge and transported his entire force within twenty-four hours. The Helvetians had taken three weeks to cross.",
+        },
+        {
+          no: 76,
+          text:
+            "Bībracte, Bībractis (abl. -e or -ī), n., Bibracte (bī brăc'tē), town of the Haeduans, situated on a hill now called Mont Beuvray.",
+        },
+        { no: 77, text: "duodēvīgintī, eighteen." },
+        {
+          no: 78,
+          text:
+            "Bībracte; accusative of place to which; prepositions are generally omitted with names of towns, Gr. 917.",
+          grammarRefs: ["917"],
+        },
+      ],
+      notes: [
+        "English paras under THE HELVETIANS PARLEY (negotiations and threats met with a cold refusal; march followed by Caesar's army; grain failed — anti-Roman party among the Haeduans; supplies on the point of giving out; Bibracte, the main city and supply center of the Haeduans).",
+      ],
+    },
+    {
+      folio: 39,
+      image: "IMG_1176",
+      heads: ["CAESAR PREPARES TO FIGHT"],
+      latin: [
+        { text: "Ea rēs per fugitīvōs hostibus nūntiāta est." },
+        {
+          text:
+            "Helvētiī, commūtātō cōnsiliō atque itinere conversō, nostrōs ā novissimō agmine īnsequī coepērunt.",
+          lineNo: 150,
+        },
+        {
+          text: "Hāc rē animadversā, Caesar cōpiās suās in proximum collem dūxit.",
+        },
+        { text: "Equitātum mīsit quī sustinēret hostium impetum." },
+        {
+          text:
+            "Intereā ipse in colle mediō⁷⁹ triplicem aciem⁸⁰ instrūxit legiōnum quattuor veterānārum.",
+          lineNo: 155,
+          footnoteNos: [79, 80],
+        },
+        {
+          text:
+            "In summō jugō duās legiōnēs quās in Galliā Citeriōre nūper cōnscripserat et omnia auxilia collocāvit.",
+        },
+        { text: "Ita tōtum montem hominibus complēvit." },
+      ],
+      wordsToRemember: [
+        { latin: "fugitīvus, ī", english: "runaway slave" },
+        { latin: "commūtō", english: "change, alter", type: "1, tr." },
+        {
+          latin: "convertō, convertere, convertī, conversus",
+          english: "turn around, wheel about, change",
+          type: "3, tr.",
+        },
+        { latin: "ā novissimō agmine", english: "from the rear, in the rear" },
+        { latin: "īnsequor, īnsequī, īnsecūtus sum", english: "pursue", type: "3, tr." },
+        { latin: "triplex (gen. triplicis)", english: "triple" },
+        { latin: "veterānus, a, um", english: "veteran" },
+        { latin: "jugum, ī", english: "yoke, ridge" },
+        {
+          latin: "Gallia (ae) Citerior (Citeriōris)",
+          english: "Hither Gaul, the region in Italy between the Po River and the Alps",
+        },
+      ],
+      footnotes: [
+        {
+          no: 79,
+          text: "in colle mediō: in the middle of the hill, i.e., halfway up the hill.",
+        },
+        {
+          no: 80,
+          text:
+            "The legion was drawn up in three lines (triplicem aciem) by cohorts. Each line was eight men deep. When the men in front grew tired they stepped back to rest while a fresh rank came forward to take their place. This rotation of ranks enabled the Romans to maintain a vigorous front in the line.",
+        },
+      ],
+      notes: [
+        "W-t-R line \"triplex\" cites Gr. 81 (recorded in the story's grammarRefs).",
+      ],
+    },
+    {
+      folio: 41,
+      image: "IMG_1178",
+      heads: ["THE 'ZERO' HOUR"],
+      latin: [
+        {
+          text:
+            "Impedimenta sarcināsque in ūnum locum cōnferrī, et eum ab eīs quī in superiōre aciē erant mūnīrī jussit.⁸¹",
+          lineNo: 160,
+          footnoteNos: [81],
+        },
+        {
+          text:
+            "Helvētiī, cum omnibus suīs carrīs⁸² secūtī, impedimenta in ūnum locum contulērunt.",
+          footnoteNos: [82],
+        },
+        {
+          text:
+            "Ipsī, cōnfertissimā⁸³ aciē, rējectō nostrō equitātū, phalange⁸⁴ factā, sub⁸⁵ prīmam nostram aciem successērunt.",
+          lineNo: 165,
+          footnoteNos: [83, 84, 85],
+        },
+      ],
+      wordsToRemember: [
+        {
+          latin: "sarcina, ae",
+          english:
+            "pack (carried by the individual soldier). Each legionary carried on the march about forty-five to sixty pounds of arms and baggage.",
+        },
+        {
+          latin: "succēdō, succēdere, successī, successum",
+          english: "come up to, advance, am next to",
+          type: "3, intr.",
+        },
+      ],
+      footnotes: [
+        {
+          no: 81,
+          text:
+            "The execution of the movement by which Caesar prepared to receive the Helvetian attack occupied something like two hours.",
+        },
+        { no: 82, text: "carrus, ī, wagon, cart." },
+        { no: 83, text: "cōnfertus, a, um, dense, compact." },
+        {
+          no: 84,
+          text:
+            "phalanx, phalangis, phalanx, a closed array formed by interlocking the shields in front and overhead.",
+        },
+        {
+          no: 85,
+          text:
+            "sub; a preposition which here means up to and is used with the accusative because motion is expressed.",
+        },
+      ],
+      notes: [
+        "English para (Caesar's first pitched battle in Gaul … staff dismounted to encourage the men by sharing their struggle on foot).",
+      ],
+    },
+    {
+      folio: 43,
+      image: "IMG_1180",
+      heads: ["THE BATTLE BEGINS", "THE HELVETIAN REAR GUARD ARRIVES"],
+      latin: [
+        { text: "Caesar, cohortātus suōs, proelium commīsit." },
+        {
+          text:
+            "Mīlitēs, ē locō superiōre pīlīs⁸⁶ missīs, facile hostium phalangem⁸⁷ perfrēgērunt.⁸⁸",
+          footnoteNos: [86, 87, 88],
+        },
+        {
+          text: "Eā perfrāctā,⁸⁸ gladiīs dēstrictīs,⁸⁹ in eōs impetum fēcērunt.",
+          footnoteNos: [88, 89],
+        },
+        {
+          text:
+            "Gallī tandem vulneribus dēfessī et pedem referre et ad montem quī suberat⁹⁰ sē recipere coepērunt.",
+          lineNo: 170,
+          footnoteNos: [90],
+        },
+        {
+          text:
+            "Captō monte et succēdentibus nostrīs, Bojī⁹¹ et Tulingī,⁹² quī hominum mīlibus circiter quīndecim⁹³ agmen hostium claudēbant",
+          footnoteNos: [91, 92, 93],
+          runsOnto: "f.44 (\"et novissimīs praesidiō erant,⁹⁴ …\")",
+        },
+      ],
+      wordsToRemember: [
+        { latin: "tandem", english: "at last, at length, finally", type: "adv." },
+        { latin: "dēfessus, a, um", english: "exhausted, wearied, worn out" },
+        { latin: "circiter", english: "about", type: "adv." },
+        { latin: "claudō, claudere, clausī, clausus", english: "shut, close", type: "3, tr." },
+      ],
+      footnotes: [
+        {
+          no: 86,
+          text:
+            "These javelins were seven feet long and had soft metal just behind the tips … Each legionary soldier had two pīla as part of his regular equipment for battle.",
+        },
+        { no: 87, text: "phalanx, phalangis, phalanx." },
+        {
+          no: 88,
+          text: "perfringō, perfringere, perfrēgī, perfrāctus, 3, tr., break through.",
+        },
+        {
+          no: 89,
+          text: "dēstringō, dēstringere, dēstrīnxī, dēstrictus, 3, tr., unsheathe, draw.",
+        },
+        { no: 90, text: "subsum, subesse, subfuī, intr., am near." },
+        {
+          no: 91,
+          text: "Bojī, Bojōrum, the Boiī (boi'ī), allies of the Helvetians; see line 51.",
+        },
+        {
+          no: 92,
+          text:
+            "Tulingī, Tulingōrum, the Tulingī (tŭ lĭn'jī), allies of the Helvetians; see line 49.",
+        },
+        { no: 93, text: "quīndecim, fifteen." },
+      ],
+      notes: [
+        "Printed parenthetical under THE BATTLE BEGINS: (It was now about one o'clock in the afternoon.)",
+      ],
+    },
+    {
+      folio: 44,
+      image: "IMG_1181",
+      heads: ["THE DECISION OF ARMS"],
+      latin: [
+        {
+          text:
+            "et novissimīs praesidiō erant,⁹⁴ ex itinere nostrōs ab latere apertō⁹⁵ aggressī circumvēnērunt.⁹⁶",
+          lineNo: 175,
+          footnoteNos: [94, 95, 96],
+          runsOnto: "carry-over from f.43",
+        },
+        {
+          text:
+            "Hōc vīsō, Helvētiī quī in montem sē recēperant, proelium redintegrāre⁹⁷ coepērunt.",
+          footnoteNos: [97],
+        },
+        {
+          text:
+            "Rōmānī signa bipertītō⁹⁸ intulērunt, prīma et secunda aciēs ut victīs resistere, tertia ut venientēs sustinēret.⁹⁹",
+          footnoteNos: [98, 99],
+        },
+        {
+          text: "Ita ancipitī proeliō diū atque ācriter pugnātum est.¹⁰⁰",
+          lineNo: 180,
+          footnoteNos: [100],
+        },
+        {
+          text: "Tandem hostēs diūtius sustinēre nostrōrum impetūs nōn poterant.¹⁰¹",
+          footnoteNos: [101],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "latus, lateris", english: "side, flank", gender: "n." },
+        {
+          latin: "circumveniō, circumvenīre, circumvēnī, circumventus",
+          english: "come around, surround, cut off, betray (circum, around + veniō)",
+          type: "4, tr.",
+        },
+        { latin: "anceps (gen. ancipitis)", english: "with two sides, double" },
+      ],
+      footnotes: [
+        {
+          no: 94,
+          text:
+            "novissimīs praesidiō erant; the double dative, Gr. 731; lit., were for a guard to the rear.",
+          grammarRefs: ["731"],
+        },
+        {
+          no: 95,
+          text:
+            "ab latere apertō: on the exposed flank. The shield was worn on the left arm; hence the right side was exposed. Ab latere apertō is a technical term for on the right flank.",
+        },
+        {
+          no: 96,
+          text:
+            "The Helvetians had attacked before the whole column (fifteen miles long) had come up. The Boii and Tulingi who formed the rear guard came onto the field only after the first repulse of the Helvetians. They were thus enabled to take the Romans on the flank and rear.",
+        },
+        { no: 97, text: "redintegrō, 1, tr., renew." },
+        { no: 98, text: "bipertītō, adv., in two parts, in two divisions." },
+        {
+          no: 99,
+          text:
+            "The triplex aciēs proves its worth. Easily and without confusion the third and last line about-faces to meet the new danger from the Boii and Tulingi.",
+        },
+        { no: 100, text: "pugnātum est; Gr. 331-332.", grammarRefs: ["331-332"] },
+        {
+          no: 101,
+          text:
+            "The semibarbarous warriors of the Helvetians, though terrible in their opening mass attack, were no match for Caesar's trained men in steady and sustained fighting.",
+        },
+      ],
+      notes: [
+        "W-t-R line \"anceps\" cites Gr. 81 (recorded in the story's grammarRefs).",
+      ],
+    },
+    {
+      folio: 45,
+      image: "IMG_1182",
+      latin: [
+        {
+          text:
+            "Itaque alterī¹⁰² sē in montem recēpērunt, alterī¹⁰² ad impedimenta et carrōs¹⁰³ suōs sē contulērunt.",
+          lineNo: 185,
+          footnoteNos: [102, 103],
+        },
+        {
+          text: "Ad multam noctem¹⁰⁵ ad¹⁰⁶ impedimenta pugnātum est.",
+          footnoteNos: [105, 106],
+        },
+      ],
+      footnotes: [
+        {
+          no: 102,
+          text:
+            "alterī . . . alterī; Gr. 823. What are the proper names to which these words refer?",
+          grammarRefs: ["823"],
+        },
+        { no: 103, text: "carrus, ī, wagon, cart." },
+        {
+          no: 104,
+          text:
+            "T. Rice Holmes, Caesar's Conquest of Gaul. London, Oxford University Press, 1931. p. 56.",
+        },
+        { no: 105, text: "ad multam noctem: far into the night." },
+        { no: 106, text: "ad, at." },
+      ],
+      notes: [
+        "V PHASE diagram, legend verbatim: \"H. The Helvetians retreating. A. The Helvetian column now in flight. R-R. The triplex aciēs. C. The carts and cattle of the Helvetians. During the late afternoon and night the Helvetians are in flight while a desperate struggle takes place at the baggage cache.\"",
+        "English block quote (T. Rice Holmes, Caesar's Conquest of Gaul, 1931, p. 56 — fn 104) on the retreat: \"Before the sun went down, evil tidings must have reached the non-combatants … those only who have shared the rout and ruin of a beaten army can adequately realize.\"",
+        "English para under FIGHTING CONTINUES AROUND THE BAGGAGE TRAIN (the carrī were used here much as the early settlers in the West used a circle of prairie schooners … could easily be set on fire).",
+      ],
+    },
+    {
+      folio: 46,
+      image: "IMG_1183",
+      heads: ["THE SURVIVORS FLEE", "HEAVY LOSSES DELAY PURSUIT"],
+      latin: [
+        {
+          text:
+            "Nam prō vallō¹⁰⁷ carrōs¹⁰⁸ objēcerant, et ē locō superiōre in nostrōs venientēs tēla conjiciēbant.",
+          footnoteNos: [107, 108],
+        },
+        { text: "Diū in eō locō est pugnātum.", lineNo: 190 },
+        { text: "Tandem impedimentīs castrīsque nostrī potītī sunt." },
+        {
+          text:
+            "Ex eō proeliō circiter hominum mīlia centum trīgintā¹⁰⁹ superfuērunt atque per eam tōtam noctem fūgērunt.",
+          footnoteNos: [109],
+        },
+        {
+          text: "In fīnēs Lingonum¹¹⁰ diē quārtō¹¹¹ pervēnērunt.",
+          footnoteNos: [110, 111],
+        },
+        {
+          text:
+            "Et propter vulnera mīlitum et propter sepultūram¹¹² occīsōrum, nostrī eōs sequī nōn poterant.",
+          lineNo: 195,
+          footnoteNos: [112],
+        },
+        { text: "Caesar ad Lingonēs¹¹⁰ nūntiōs mīsit.", footnoteNos: [110] },
+        { text: "Eōs frūmentō aut aliā rē hostēs adjuvāre vetuit." },
+      ],
+      wordsToRemember: [
+        {
+          latin: "objiciō, objicere, objēcī, objectus",
+          english: "throw in the way, place in front",
+          type: "3, tr.",
+        },
+        {
+          latin: "conjiciō, conjicere, conjēcī, conjectus",
+          english: "hurl, throw, cast",
+          type: "3, tr.",
+        },
+        {
+          latin: "supersum, superesse, superfuī",
+          english: "am over, remain, survive (super, over, above + sum)",
+          type: "intr.",
+        },
+      ],
+      footnotes: [
+        { no: 107, text: "prō vallō: for a rampart, as a rampart." },
+        { no: 108, text: "carrus, ī, wagon, cart." },
+        { no: 109, text: "centum trīgintā, one hundred and thirty." },
+        {
+          no: 110,
+          text:
+            "Lingonēs, Lingonum, the Lingones (lĭn'gó nēz). The survivors of the battle fled northward; see map, page 22.",
+        },
+        {
+          no: 111,
+          text:
+            "diē quārtō; Gr. 920. In such calculations the Romans, unlike ourselves, counted the day of the battle as the first day. This expression is therefore equivalent to the English in three days.",
+          grammarRefs: ["920"],
+        },
+        {
+          no: 112,
+          text:
+            "sepultūra, ae, burial. It is estimated that about 100,000 Helvetians perished in this battle. Apparently Caesar also suffered heavily since he delayed pursuit for three days.",
+        },
+      ],
+    },
+    {
+      folio: 47,
+      image: "IMG_1184",
+      heads: ["THE HELVETIANS SURRENDER"],
+      latin: [
+        { text: "Post triduum ipse cum omnibus cōpiīs hostēs sequī coepit." },
+        {
+          text:
+            "Helvētiī, omnium rērum inopiā¹¹³ adductī, lēgātōs dē dēditiōne ad eum mīsērunt.",
+          lineNo: 200,
+          footnoteNos: [113],
+        },
+        {
+          text: "Quī cum ad eum in itinere convēnissent, ad pedēs sē prōjēcērunt",
+          runsOnto: "f.48 (\"suppliciterque …\")",
+        },
+      ],
+      wordsToRemember: [
+        { latin: "triduum, ī", english: "three days" },
+        {
+          latin: "dēditiō, dēditiōnis",
+          english:
+            "surrender, capitulation. (Many nouns ending in -iō are formed on verb stems; cf. dēdō, surrender.)",
+        },
+        {
+          latin: "prōjiciō, prōjicere, prōjēcī, prōjectus",
+          english: "throw forward, cast",
+          type: "3, tr.",
+        },
+      ],
+      footnotes: [
+        {
+          no: 113,
+          text:
+            "The Helvetians had lost most of their supplies when their camp was captured, and Caesar had forbidden the Lingones to help them in any way.",
+        },
+      ],
+      notes: [
+        'Photo plate head "ACIES ROMANA" (—Black Star): "In this picture a Roman army is shown advancing into battle. The scene of the battle is laid in northern Africa, where elephants were used much as a modern army uses tanks. Roman legions fought in many different lands, always making full use of whatever instruments of war the country provided."',
+      ],
+    },
+    {
+      folio: 48,
+      image: "IMG_1185",
+      heads: ["AN ATTEMPTED ESCAPE"],
+      latin: [
+        {
+          text: "suppliciterque¹¹⁴ locūtī flentēs¹¹⁵ pācem petīvērunt.",
+          footnoteNos: [114, 115],
+          runsOnto: "carry-over from f.47",
+        },
+        { text: "Eōs Caesar suum adventum exspectāre jussit." },
+        {
+          text: "Eō cum Caesar pervēnisset, obsidēs, arma, servōs poposcit.",
+          lineNo: 205,
+        },
+        {
+          text:
+            "Intereā circiter hominum mīlia sex,¹¹⁶ sīve¹¹⁷ timōre perterritī, sīve¹¹⁷ spē salūtis inductī, prīmā nocte ē castrīs Helvētiōrum ēgressī, ad Rhēnum fīnēsque Germānōrum contendērunt.",
+          footnoteNos: [116, 117],
+        },
+        {
+          text:
+            "Caesar, cum dē hāc rē certior factus esset, imperāvit¹¹⁸ eīs quōrum per fīnēs ierant ut illōs redūcerent.",
+          lineNo: 210,
+          footnoteNos: [118],
+        },
+        { text: "Eōs reductōs in numerō hostium habuit.¹¹⁹", footnoteNos: [119] },
+        {
+          text:
+            "Reliquōs omnēs, obsidibus, armīs, perfugīs trāditīs, in dēditiōnem accēpit.",
+        },
+        {
+          text: "Helvētiōs, Tulingōs,¹²⁰ Latobrīgōs¹²¹ in fīnēs suōs revertī jussit.",
+          footnoteNos: [120, 121],
+        },
+      ],
+      wordsToRemember: [
+        { latin: "eō", english: "thither, to that place, there", type: "adv." },
+        { latin: "poscō, poscere, poposcī", english: "ask, demand", type: "3, tr." },
+        {
+          latin: "perterreō, perterrēre, perterruī, perterritus",
+          english:
+            "terrify greatly, frighten thoroughly. (Per, in compound words, often merely strengthens the meaning. Thus perterreō is a stronger form for terreō.)",
+          type: "2, tr.",
+        },
+        { latin: "perfuga, ae", english: "deserter (cf. fuga)" },
+      ],
+      footnotes: [
+        { no: 114, text: "suppliciter, adv., humbly." },
+        { no: 115, text: "fleō, flēre, flēvī, flētum, 2, intr., weep, lament." },
+        { no: 116, text: "sex, six." },
+        { no: 117, text: "sīve . . . sīve: either . . . or." },
+        {
+          no: 118,
+          text:
+            "imperāvit . . . ut . . . redūcerent; the ut-clause is a noun clause used as the object of imperō. Translate by the English infinitive. See Gr. 639.",
+          grammarRefs: ["639"],
+        },
+        {
+          no: 119,
+          text:
+            "Habuit here means considered. Caesar executed the fugitives since they had violated their agreement of surrender.",
+        },
+        { no: 120, text: "Tulingī, Tulingōrum, the Tulingī (tŭ lĭn'jī)." },
+        { no: 121, text: "Latobrīgī, Latobrīgōrum, the Latobrigī (lā töb'rī jī)." },
+      ],
+    },
+    {
+      folio: 49,
+      image: "IMG_1186",
+      heads: ["PEACE"],
+      latin: [
+        {
+          text: "Eīs imperāvit ut¹²² oppida quae incendērant restituerent.¹²³",
+          lineNo: 215,
+          footnoteNos: [122, 123],
+        },
+        {
+          text:
+            "Bellō Helvētiōrum cōnfectō, tōtīus ferē Galliae lēgātī, princīpēs cīvitātum, ad Caesarem convēnērunt ut eī grātulārentur.¹²⁴",
+          footnoteNos: [124],
+        },
+      ],
+      footnotes: [
+        { no: 122, text: "imperāvit ut . . . restituerent; Gr. 639.", grammarRefs: ["639"] },
+        {
+          no: 123,
+          text: "restituō, restituere, restituī, restitūtus, 3, tr., set up again, rebuild, renew.",
+        },
+        { no: 124, text: "grātulor, 1, intr.; w. dat., congratulate." },
+      ],
+      notes: [
+        'Feature box SOCIETAS TELEGRAPHICA ROMANA — masthead seals "UBIQUE S·T·R" / "SEMPER S·T·R", motto "Ubicumque arma Romana…", body lines "ROMAM AD SENATUM POPULUMQUE ROMANUM / VENI, VIDI, VICI / CAESAR", footer band "ROMAE - ATHENIS - IN OMNIBUS FERE PROVINCIIS - RHODI - ROMAE"; English caption: "Reports of Caesar\'s victory … The words of this \'telegraphic\' report were used by Caesar to send news of his victory to Rome after he had conquered the king of Pontus in a campaign lasting only five days."',
+        "English para under PEACE (victory strengthened the pro-Roman parties; Gallic nations cultivate the victorious foreigner; glad the Helvetians had not obtained a footing in western Gaul).",
+      ],
+    },
+    {
+      folio: 24,
+      image: "IMG_1161",
+      notes: [
+        'Illustration "THE HELVETIANS FORCE ORGETORIX TO PLEAD HIS CAUSE IN CHAINS" — Latin-free.',
+      ],
+    },
+    {
+      folio: 28,
+      image: "IMG_1165",
+      notes: ["Pont du Gard photo plate — Latin-free."],
+    },
+    {
+      folio: 38,
+      image: "IMG_1175",
+      notes: ['Illustration "HISTORIC GATEWAY" (Ewing Galloway) — Latin-free.'],
+    },
+    {
+      folio: 40,
+      image: "IMG_1177",
+      notes: [
+        'Illustration "EXHIBITS IN WORLD-OLD ARMAMENT RACE" (A. Ballista, B. Catapulta, C. Modern Heavy Gun) — Latin-free.',
+      ],
+    },
+    {
+      folio: 42,
+      image: "IMG_1179",
+      notes: [
+        'Diagram page "CAESAR\'S FIRST BATTLE IN GAUL" (I–IV PHASE + legend) — Latin-free.',
+      ],
+    },
+    {
+      folio: 50,
+      image: "IMG_1187",
+      notes: [
+        "Map: Gallia Transalpina/Cisalpina, Germania, Britannia — Latin-free.",
+      ],
+    },
+  ],
+  grammarRefs: STORY_1_GRAMMAR_REFS,
+  lineCensus:
+    "marginal line numbers run 5→215; continuous 5–215 with no gaps observed (photo-read 2026-10-28).",
+  specs: [
+    {
+      id: "sy-s1-vocab",
+      kind: "vocab-recall",
+      vocabScope: { sectionIds: ["part2-story-1-helvetii"], lemmas: STORY_1_VOCAB_LEMMAS },
+      provenance: { book: "latin2", folio: 19 },
+    },
+    {
+      id: "sy-s1-translate-l2e",
+      kind: "translate-l2e",
+      vocabScope: { sectionIds: ["part2-story-1-helvetii"] },
+      params: { frameId: "sy-s1-lines-5-215" },
+      provenance: { book: "latin2", folio: 19 },
+    },
+    {
+      id: "sy-s1-parse",
+      kind: "parse",
+      vocabScope: { sectionIds: ["part2-story-1-helvetii"] },
+      provenance: { book: "latin2", folio: 19 },
+    },
+    ...STORY_1_GRAMMAR_REFS.map((gr) => ({
+      id: `sy-s1-gr${gr.replace(/\./g, "-")}`,
+      kind: "constructions-recall" as const,
+      grammarRef: gr,
+      vocabScope: { sectionIds: ["part2-story-1-helvetii"] },
+      provenance: { book: "latin2" as const, folio: 17 },
+    })),
+  ],
+};
+
+/** Story 2's §-refs as printed (fn cites, deduped). */
+const STORY_2_GRAMMAR_REFS = ["922"];
+
+/** Story 2's footnote-glossed headwords (no W-t-R block in this story). */
+const STORY_2_VOCAB_LEMMAS = ["Arvernī", "Ariovistus", "Suebī", "aestās"];
+
+// ── Story 2 — 2. THE GERMAN PERIL (f.51–54) ──────────────────────────────
+
+const STORY_2: Latin2Story = {
+  sectionId: "part2-story-2-german-peril",
+  title: "2. THE GERMAN PERIL",
+  folioRange: [51, 54],
+  pages: [
+    {
+      folio: 51,
+      image: "IMG_1188",
+      heads: ["2. THE GERMAN PERIL"],
+      latin: [
+        {
+          text:
+            "Bellō Helvētiōrum cōnfectō, princīpēs cīvitātum ad Caesarem convēnērunt ut cum eō dē commūnī Gallōrum salūte agerent. Haec ostendēbant. Haeduī et Arvernī¹ inter sē dē imperiō tōtius Galliae diū contendēbant. Arvernī,¹ cum Haeduōs superāre nōn potuissent, Germānōs in Galliam vocāvērunt ut per eōs imperium tōtius Galliae obtinērent. Cum eīs Haeduī saepe armīs contendērunt sed pulsī atque superātī sunt. Germānī autem, rēge Ariovistō,² in Galliā mānsērunt, magnā agrī Sēquanōrum parte occupātā, aliōsque Germānōs trāns Rhēnum vocāvērunt. Ariovistus² homō barbarus erat; ejus imperia Gallī diūtius sustinēre nōn poterant. Hīs dictīs, ā Caesare tandem et ā populō Rōmānō auxilium rogāvērunt, nam aliam spem habēbant nūllam.",
+          marginalLines: [5, 10],
+          footnoteNos: [1, 2],
+        },
+      ],
+      footnotes: [
+        {
+          no: 1,
+          text: "Arvernī, Arvernōrum, the Arvernī (ăr vûr'nī), a tribe of central Gaul.",
+        },
+        {
+          no: 2,
+          text: "Ariovistus, ī, Ariovistus (ăr ī ó vĭs'tŭs), a German king.",
+        },
+      ],
+      notes: [
+        "This story's Latin is set in RUNNING PARAGRAPHS (indented blocks with margin numbers at intervals), not line-per-sentence like Story 1.",
+        "No WORDS TO REMEMBER blocks in this story — all glosses live in superscript footnotes below each Latin block.",
+        "English paras (Ariovistus's scornful speech close; \"The challenge of the German king was not an empty gesture … hardened fighters.\") run onto f.52.",
+      ],
+    },
+    {
+      folio: 52,
+      image: "IMG_1189",
+      heads: [
+        "THE BATTLE WITH THE GERMANS",
+        "DISASTROUS RETREAT OF THE SUEBI",
+        "CAESAR'S PREPARATIONS FOR THE WINTER OF 58 B.C.",
+      ],
+      latin: [
+        {
+          text:
+            "Tamen Caesar cōnstituit cum Germānīs dē Galliae imperiō armīs contendere. In agrōs quōs Germānī occupāverant exercitum celeriter dūxit ibique cum eīs proelium commīsit. Diū ac fortiter pugnātum est. Tandem Germānī, pulsī ac perterritī, in fugam sē dedērunt. Eōrum nōn multī ad flūmen Rhēnum pervēnērunt; flūmen trānsīre contendērunt atque ita sibi salūtem repperērunt. In hīs fuit Ariovistus. Reliquōs omnēs cōnsecūtī equitēs nostrī interfēcērunt. Ita tandem victī sunt Germānī.",
+          marginalLines: [15, 20],
+        },
+        {
+          text:
+            "Hōc proeliō trāns Rhēnum nūntiātō, Suebī,³ quī ad rīpās Rhēnī vēnerant, in fīnēs suōs revertī coepērunt. Cum eī quī proximī Rhēnō incolunt Suebōs³ perterritōs esse intellexissent, īnsecūtī magnum ex eīs numerum occīdērunt.",
+          footnoteNos: [3],
+        },
+        {
+          text:
+            "Caesar, ūnā aestāte⁴ duōbus maximīs bellīs cōnfectīs, in hīberna in Sēquanōs exercitum dūxit. Hībernīs Labiēnum praefēcit. Ipse in Citeriōrem Galliam profectus est.",
+          marginalLines: [25],
+          footnoteNos: [4],
+        },
+      ],
+      footnotes: [
+        {
+          no: 3,
+          text: "Suebī, Suebōrum, the Suebi (swē'bī), a powerful German tribe.",
+        },
+        {
+          no: 4,
+          text: "aestās, aestātīs, summer; ūnā aestāte; ablative of time within which, Gr. 922.",
+          grammarRefs: ["922"],
+        },
+      ],
+    },
+    {
+      folio: 53,
+      image: "IMG_1190",
+      heads: ["RESULT OF THE WAR"],
+      notes: [
+        "English only: \"Thus, by expelling the Germans Caesar had effectively brought the whole of Gaul within the Roman sphere of influence and had accepted the Rhine as the natural boundary of the future province of Gaul. Henceforth he was committed to the protection of this frontier; any German aggression west of the Rhine must be considered as an act hostile to Roman power and interest.\" Rest of page blank (faint show-through). Story 2 END at f.53 (text 51–53).",
+      ],
+    },
+    {
+      folio: 54,
+      image: "IMG_1191",
+      notes: ['Portrait illus "TITUS LABIENUS" (Paramount Pictures) — Latin-free.'],
+    },
+  ],
+  grammarRefs: STORY_2_GRAMMAR_REFS,
+  lineCensus:
+    "running paragraphs with margin numbers 5/10/15/20/25 at intervals; line numbering restarts at 5 per story (photo-read 2026-10-28).",
+  specs: [
+    {
+      id: "sy-s2-vocab",
+      kind: "vocab-recall",
+      vocabScope: { sectionIds: ["part2-story-2-german-peril"], lemmas: STORY_2_VOCAB_LEMMAS },
+      provenance: { book: "latin2", folio: 51 },
+    },
+    {
+      id: "sy-s2-translate-l2e",
+      kind: "translate-l2e",
+      vocabScope: { sectionIds: ["part2-story-2-german-peril"] },
+      params: { frameId: "sy-s2-blocks" },
+      provenance: { book: "latin2", folio: 51 },
+    },
+    ...STORY_2_GRAMMAR_REFS.map((gr) => ({
+      id: `sy-s2-gr${gr.replace(/\./g, "-")}`,
+      kind: "constructions-recall" as const,
+      grammarRef: gr,
+      vocabScope: { sectionIds: ["part2-story-2-german-peril"] },
+      provenance: { book: "latin2" as const, folio: 52 },
+    })),
+  ],
+};
+
+/** The captured Path 1 stories, keyed by the LATIN2_STRUCTURE section id. */
+export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
+  "part2-story-1-helvetii": STORY_1,
+  "part2-story-2-german-peril": STORY_2,
+};

@@ -77,6 +77,13 @@ test("every captured section builds a Lesson for the existing exercise flow", ()
   ok(captured.length >= 6, "the dictated opening (l01–l06) must be captured");
   for (const { section, part } of captured) {
     const lesson = buildLatin2SectionLesson(section.id);
+    if (latin2SectionLessonNumber(section.id) === null) {
+      // Story/reading sections (Part II, data/latin2Stories.ts) carry their
+      // content in the story capture, not the four-phase lesson seam — the
+      // shell's open path stays the Part IV spine's alone.
+      eq(lesson, null, `${section.id} is a story section and must not build a lesson`);
+      continue;
+    }
     ok(lesson !== null, `captured section ${section.id} must build a lesson`);
     const l = lesson as NonNullable<typeof lesson>;
     ok(l.exercises.length > 0, `${section.id} has no exercises`);
@@ -120,7 +127,8 @@ test("awaiting-capture and unknown sections build NOTHING", () => {
 // ── 3. Id namespace: no collisions with Book 1 or the cross-language ids ─
 test("Book 2 lesson ids live in a disjoint 2000-range namespace", () => {
   for (const { section } of latin2CapturedSections()) {
-    const id = latin2SectionLessonId(section.id) ?? -1;
+    const id = latin2SectionLessonId(section.id);
+    if (id === null) continue; // story sections carry no synthetic lesson id
     ok(id >= LATIN2_SECTION_BASE_ID + 1, `${section.id} id below base`);
     ok(id !== 1007 && id !== 1008, "collides with the cross-language lessons");
     ok(id > 179, "collides with Book 1's lesson ids");
@@ -130,7 +138,13 @@ test("Book 2 lesson ids live in a disjoint 2000-range namespace", () => {
 // ── 4. Grammar links resolve into the index ──────────────────────────────
 test("every captured section's grammar refs resolve, in order, with § cites", () => {
   for (const { section } of latin2CapturedSections()) {
-    const refIds = LATIN2_SECTION_GRAMMAR_REFS[section.id] ?? [];
+    const refIds = LATIN2_SECTION_GRAMMAR_REFS[section.id];
+    if (!refIds) {
+      // Story sections carry printed § numbers in the story capture
+      // (data/latin2Stories.ts), not grammar-index topic ids — nothing to
+      // resolve here by design.
+      continue;
+    }
     ok(refIds.length > 0, `${section.id} has no grammar refs at birth`);
     const topics = latin2SectionGrammarTopics(section.id);
     eq(

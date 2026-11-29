@@ -38,6 +38,7 @@ import {
   LATIN2_SECTION_GRAMMAR_REFS,
   latin2ReadingLadder,
 } from "./latin2";
+import { LATIN2_SECTION_STORIES } from "./latin2Stories";
 import {
   loadBook2Progress,
   saveBook2PathChoice,
@@ -205,19 +206,33 @@ test("Part IV's spine is Exercises 1–16 (pp. 305–394), the ladder follows", 
   eq(latin2ReadingLadder()[0].folio, 395, "the Caesar-reading ladder starts at Lesson 17, p. 395");
 });
 
-test("every structural node is honest — captured sections carry real captured exercises", () => {
+test("every structural node is honest — captured sections carry real captured content", () => {
   const capturedIds = Object.keys(LATIN2_SECTION_EXERCISES);
+  const storyIds = Object.keys(LATIN2_SECTION_STORIES);
   for (const part of LATIN2_STRUCTURE) {
     for (const section of part.sections) {
       if (section.status === "awaiting-capture") {
         ok(!capturedIds.includes(section.id), `section ${section.id} is awaiting-capture but has exercise content`);
+        ok(!storyIds.includes(section.id), `section ${section.id} is awaiting-capture but has story content`);
       } else {
         eq(section.status, "captured");
         const items = LATIN2_SECTION_EXERCISES[section.id];
-        ok(Array.isArray(items) && items.length > 0, `captured section ${section.id} has no exercises attached`);
-        ok((LATIN2_SECTION_GRAMMAR_REFS[section.id]?.length ?? 0) > 0, `captured section ${section.id} missing grammarRefs at birth`);
-        for (const item of items) {
-          ok(String(item.id).startsWith("sy-"), `exercise ${item.id} is not namespaced sy-`);
+        const story = LATIN2_SECTION_STORIES[section.id];
+        const hasExercises = Array.isArray(items) && items.length > 0;
+        const hasStory = story != null && Array.isArray(story.pages) && story.pages.length > 0;
+        ok(hasExercises || hasStory, `captured section ${section.id} has no captured content attached`);
+        if (hasExercises) {
+          ok((LATIN2_SECTION_GRAMMAR_REFS[section.id]?.length ?? 0) > 0, `captured section ${section.id} missing grammarRefs at birth`);
+          for (const item of items) {
+            ok(String(item.id).startsWith("sy-"), `exercise ${item.id} is not namespaced sy-`);
+          }
+        }
+        if (hasStory) {
+          // Story captures (data/latin2Stories.ts): the reading apparatus is
+          // the content; drill material rides the story's ExerciseSpec fields.
+          ok(story.sectionId === section.id, `story ${story.sectionId} is keyed off its section`);
+          ok(story.grammarRefs.length > 0, `captured story ${section.id} has no grammar §-refs`);
+          ok(story.specs.every((spec) => spec.id.startsWith("sy-")), `story spec in ${section.id} is not namespaced sy-`);
         }
       }
     }
