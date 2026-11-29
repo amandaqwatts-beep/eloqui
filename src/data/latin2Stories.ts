@@ -1,10 +1,12 @@
 // Verbum — Latin 2 (Henle Second Year Latin, 1943): Path 1 story captures.
 //
 // ⚠️ READING CONTENT, NOT DRILL ANSWERS. Part II's adapted Caesar stories are
-// the book's own reading sequence (Path 1, pp. 17–265). This file carries the
-// captured story apparatus keyed by the LATIN2_STRUCTURE Part II section ids,
-// following the spine capture pattern (LATIN2_SECTION_EXERCISES /
-// LATIN2_SECTION_VOCAB in data/latin2.ts): keyed map, section id → story.
+// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–2 ARE
+// CAPTURED HERE. This file carries the captured story apparatus keyed by the
+// LATIN2_STRUCTURE Part II section ids, following the spine capture pattern
+// (LATIN2_SECTION_EXERCISES / LATIN2_SECTION_VOCAB in data/latin2.ts): keyed
+// map, section id → story; a section's status flips to "captured" when its
+// key appears here with pages.
 //
 // Owner directives encoded here (book doctrine rev 81; generation directive
 // 2026-11-21; capture method pull-don't-rephrase):
@@ -1682,7 +1684,128 @@ const STORY_1: Latin2Story = {
   ],
 };
 
+/** Story 2's §-refs as printed (fn cites, deduped). */
+const STORY_2_GRAMMAR_REFS = ["922"];
+
+/** Story 2's footnote-glossed headwords (no W-t-R block in this story). */
+const STORY_2_VOCAB_LEMMAS = ["Arvernī", "Ariovistus", "Suebī", "aestās"];
+
+// ── Story 2 — 2. THE GERMAN PERIL (f.51–54) ──────────────────────────────
+
+const STORY_2: Latin2Story = {
+  sectionId: "part2-story-2-german-peril",
+  title: "2. THE GERMAN PERIL",
+  folioRange: [51, 54],
+  pages: [
+    {
+      folio: 51,
+      image: "IMG_1188",
+      heads: ["2. THE GERMAN PERIL"],
+      latin: [
+        {
+          text:
+            "Bellō Helvētiōrum cōnfectō, princīpēs cīvitātum ad Caesarem convēnērunt ut cum eō dē commūnī Gallōrum salūte agerent. Haec ostendēbant. Haeduī et Arvernī¹ inter sē dē imperiō tōtius Galliae diū contendēbant. Arvernī,¹ cum Haeduōs superāre nōn potuissent, Germānōs in Galliam vocāvērunt ut per eōs imperium tōtius Galliae obtinērent. Cum eīs Haeduī saepe armīs contendērunt sed pulsī atque superātī sunt. Germānī autem, rēge Ariovistō,² in Galliā mānsērunt, magnā agrī Sēquanōrum parte occupātā, aliōsque Germānōs trāns Rhēnum vocāvērunt. Ariovistus² homō barbarus erat; ejus imperia Gallī diūtius sustinēre nōn poterant. Hīs dictīs, ā Caesare tandem et ā populō Rōmānō auxilium rogāvērunt, nam aliam spem habēbant nūllam.",
+          marginalLines: [5, 10],
+          footnoteNos: [1, 2],
+        },
+      ],
+      footnotes: [
+        {
+          no: 1,
+          text: "Arvernī, Arvernōrum, the Arvernī (ăr vûr'nī), a tribe of central Gaul.",
+        },
+        {
+          no: 2,
+          text: "Ariovistus, ī, Ariovistus (ăr ī ó vĭs'tŭs), a German king.",
+        },
+      ],
+      notes: [
+        "This story's Latin is set in RUNNING PARAGRAPHS (indented blocks with margin numbers at intervals), not line-per-sentence like Story 1.",
+        "No WORDS TO REMEMBER blocks in this story — all glosses live in superscript footnotes below each Latin block.",
+        "English paras (Ariovistus's scornful speech close; \"The challenge of the German king was not an empty gesture … hardened fighters.\") run onto f.52.",
+      ],
+    },
+    {
+      folio: 52,
+      image: "IMG_1189",
+      heads: [
+        "THE BATTLE WITH THE GERMANS",
+        "DISASTROUS RETREAT OF THE SUEBI",
+        "CAESAR'S PREPARATIONS FOR THE WINTER OF 58 B.C.",
+      ],
+      latin: [
+        {
+          text:
+            "Tamen Caesar cōnstituit cum Germānīs dē Galliae imperiō armīs contendere. In agrōs quōs Germānī occupāverant exercitum celeriter dūxit ibique cum eīs proelium commīsit. Diū ac fortiter pugnātum est. Tandem Germānī, pulsī ac perterritī, in fugam sē dedērunt. Eōrum nōn multī ad flūmen Rhēnum pervēnērunt; flūmen trānsīre contendērunt atque ita sibi salūtem repperērunt. In hīs fuit Ariovistus. Reliquōs omnēs cōnsecūtī equitēs nostrī interfēcērunt. Ita tandem victī sunt Germānī.",
+          marginalLines: [15, 20],
+        },
+        {
+          text:
+            "Hōc proeliō trāns Rhēnum nūntiātō, Suebī,³ quī ad rīpās Rhēnī vēnerant, in fīnēs suōs revertī coepērunt. Cum eī quī proximī Rhēnō incolunt Suebōs³ perterritōs esse intellexissent, īnsecūtī magnum ex eīs numerum occīdērunt.",
+          footnoteNos: [3],
+        },
+        {
+          text:
+            "Caesar, ūnā aestāte⁴ duōbus maximīs bellīs cōnfectīs, in hīberna in Sēquanōs exercitum dūxit. Hībernīs Labiēnum praefēcit. Ipse in Citeriōrem Galliam profectus est.",
+          marginalLines: [25],
+          footnoteNos: [4],
+        },
+      ],
+      footnotes: [
+        {
+          no: 3,
+          text: "Suebī, Suebōrum, the Suebi (swē'bī), a powerful German tribe.",
+        },
+        {
+          no: 4,
+          text: "aestās, aestātīs, summer; ūnā aestāte; ablative of time within which, Gr. 922.",
+          grammarRefs: ["922"],
+        },
+      ],
+    },
+    {
+      folio: 53,
+      image: "IMG_1190",
+      heads: ["RESULT OF THE WAR"],
+      notes: [
+        "English only: \"Thus, by expelling the Germans Caesar had effectively brought the whole of Gaul within the Roman sphere of influence and had accepted the Rhine as the natural boundary of the future province of Gaul. Henceforth he was committed to the protection of this frontier; any German aggression west of the Rhine must be considered as an act hostile to Roman power and interest.\" Rest of page blank (faint show-through). Story 2 END at f.53 (text 51–53).",
+      ],
+    },
+    {
+      folio: 54,
+      image: "IMG_1191",
+      notes: ['Portrait illus "TITUS LABIENUS" (Paramount Pictures) — Latin-free.'],
+    },
+  ],
+  grammarRefs: STORY_2_GRAMMAR_REFS,
+  lineCensus:
+    "running paragraphs with margin numbers 5/10/15/20/25 at intervals; line numbering restarts at 5 per story (photo-read 2026-10-28).",
+  specs: [
+    {
+      id: "sy-s2-vocab",
+      kind: "vocab-recall",
+      vocabScope: { sectionIds: ["part2-story-2-german-peril"], lemmas: STORY_2_VOCAB_LEMMAS },
+      provenance: { book: "latin2", folio: 51 },
+    },
+    {
+      id: "sy-s2-translate-l2e",
+      kind: "translate-l2e",
+      vocabScope: { sectionIds: ["part2-story-2-german-peril"] },
+      params: { frameId: "sy-s2-blocks" },
+      provenance: { book: "latin2", folio: 51 },
+    },
+    ...STORY_2_GRAMMAR_REFS.map((gr) => ({
+      id: `sy-s2-gr${gr.replace(/\./g, "-")}`,
+      kind: "constructions-recall" as const,
+      grammarRef: gr,
+      vocabScope: { sectionIds: ["part2-story-2-german-peril"] },
+      provenance: { book: "latin2" as const, folio: 52 },
+    })),
+  ],
+};
+
 /** The captured Path 1 stories, keyed by the LATIN2_STRUCTURE section id. */
 export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
   "part2-story-1-helvetii": STORY_1,
+  "part2-story-2-german-peril": STORY_2,
 };

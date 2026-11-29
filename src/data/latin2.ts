@@ -75,7 +75,7 @@ const PART_2: Latin2Part = {
   folioRange: [17, 265],
   sections: [
     { id: "part2-story-1-helvetii", title: "The Helvetian Drive to the West", folio: 17, status: "captured" },
-    { id: "part2-story-2-german-peril", title: "The German Peril", folio: 51, status: "awaiting-capture" },
+    { id: "part2-story-2-german-peril", title: "The German Peril", folio: 51, status: "captured" },
     { id: "part2-story-3-belgians", title: "Conspiracy among the Belgians", folio: 55, status: "awaiting-capture" },
     { id: "part2-story-4-alps", title: "Danger in the Alps", folio: 68, status: "awaiting-capture" },
     { id: "part2-story-5-seacoast", title: "Revolt along the Seacoast", folio: 73, status: "awaiting-capture" },
