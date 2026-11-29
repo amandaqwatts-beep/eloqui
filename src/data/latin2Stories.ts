@@ -1,7 +1,7 @@
 // Verbum — Latin 2 (Henle Second Year Latin, 1943): Path 1 story captures.
 //
 // ⚠️ READING CONTENT, NOT DRILL ANSWERS. Part II's adapted Caesar stories are
-// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–3 ARE
+// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–4 ARE
 // CAPTURED HERE. This file carries the captured story apparatus keyed by the
 // LATIN2_STRUCTURE Part II section ids, following the spine capture pattern
 // (LATIN2_SECTION_EXERCISES / LATIN2_SECTION_VOCAB in data/latin2.ts): keyed
@@ -2101,9 +2101,232 @@ const STORY_3: Latin2Story = {
   ],
 };
 
+/** Story 4's §-refs as printed (fn cites, deduped). */
+const STORY_4_GRAMMAR_REFS = ["920"];
+
+/** Story 4's footnote-glossed headwords (no W-t-R block in this story). */
+const STORY_4_VOCAB_LEMMAS = [
+  "Servius Galba",
+  "duodecimus",
+  "Nantuātēs",
+  "Veragrī",
+  "Sedūnī",
+  "lacus Lemannus",
+  "castellum",
+  "vīcus",
+  "Octodūrus",
+  "perficiō",
+  "prope",
+  "dēspērō",
+  "ēruptiō",
+  "subitō",
+  "posterus",
+  "aedificium",
+];
+
+// ── Story 4 — 4. DANGER IN THE ALPS (f.68–72) ────────────────────────────
+
+const STORY_4: Latin2Story = {
+  sectionId: "part2-story-4-alps",
+  title: "4. DANGER IN THE ALPS",
+  folioRange: [68, 72],
+  pages: [
+    {
+      folio: 68,
+      image: "IMG_1205",
+      heads: [
+        "4. DANGER IN THE ALPS",
+        "CAESAR LEAVES GALBA IN WINTER QUARTERS",
+        "PROTECTION OF THE TRADE ROUTE",
+        "SUCCESS OF GALBA'S CAMPAIGN",
+      ],
+      latin: [
+        {
+          text:
+            "Cum in Italiam proficīscerētur Caesar,¹ Servium Galbam² cum legiōne duodecimā³ et parte equitātūs in Nantuātēs,⁴ Veragrōs⁵ Sedūnōsque⁶ mīsit, quī ā fīnibus Allobrogum et lacū Lemannō⁷ et flūmine Rhodanō ad summās Alpēs pertinent. Nam propter hās gentēs mercātōrēs magnō cum perīculō per Alpēs hōc itinere⁸ ībant.",
+          marginalLines: [5],
+          footnoteNos: [1, 2, 3, 4, 5, 6, 7, 8],
+        },
+        {
+          text:
+            "Galba—secundīs proeliīs factīs castellīsque⁹ eōrum expugnātīs, missīs ad eum undique lēgātīs obsidibusque datīs et pāce factā—cōnstituit cohortēs duās in Nantuātibus⁴ collocāre, et ipse cum re-",
+          footnoteNos: [9],
+          runsOnto: "f.69 (\"liquīs ejus legiōnis…\")",
+        },
+      ],
+      footnotes: [
+        { no: 1, text: "In the autumn of 57 B.C." },
+        {
+          no: 2,
+          text:
+            "Servius (ī) Galba (ae), Servius Galba, one of those who later assassinated Caesar in the senate house at Rome.",
+        },
+        {
+          no: 3,
+          text:
+            "duodecimus, a, um, twelfth. This legion had suffered heavy losses in the battle with the Nervii.",
+        },
+        { no: 4, text: "Nantuātēs, Nantuātum, the Nantuates (nān tū ā'tēz)." },
+        { no: 5, text: "Veragrī, Veragrōrum, the Veragri (vêr'á grī)." },
+        { no: 6, text: "Sedūnī, Sedūnōrum, the Seduni (sē dū'nī)." },
+        { no: 7, text: "lacus (ūs) Lemannus (ī), Lake Geneva." },
+        {
+          no: 8,
+          text: "hōc itinere; the road here led from Valais over the Great Saint Bernard Pass into Italy.",
+        },
+        { no: 9, text: "castellum, ī, fort." },
+      ],
+      notes: [
+        "English under PROTECTION OF THE TRADE ROUTE (tribes levying tribute on merchants; Caesar determined to open the route; instructed Galba to set up winter quarters if necessary).",
+      ],
+    },
+    {
+      folio: 69,
+      image: "IMG_1206",
+      heads: ["THE ROMANS FORTIFY OCTODURUS", "SUDDEN DANGER"],
+      latin: [
+        {
+          text:
+            "liquīs ejus legiōnis cohortibus in vīcō¹⁰ Veragrōrum¹¹ quī appellātur Octodūrus¹² hiemāre. Hīc vīcus¹⁰ altissimīs montibus undique continētur et in duās partēs flūmine dīviditur. Itaque alteram ejus vīcī¹⁰ partem Gallīs concessit; alteram, ab eīs relictam, cohortibus dedit. Eum locum vallō fossāque mūnīvit.",
+          marginalLines: [10],
+          footnoteNos: [10, 11, 12],
+          runsOnto: "carry-over from f.68 — sentence join \"cum re-|liquīs\"",
+        },
+        {
+          text:
+            "Post multōs diēs Galba per explōrātōrēs certior factus est omnēs ex eā parte vīcī¹⁰ quam Gallīs concesserat fūgisse, montēsque quibus vīcus¹⁰ continēbātur ā maximō Gallōrum numerō tenērī.",
+          marginalLines: [15],
+          footnoteNos: [10],
+        },
+      ],
+      footnotes: [
+        { no: 10, text: "vīcus, ī, village." },
+        { no: 11, text: "Veragrī, Veragrōrum, the Veragri." },
+        { no: 12, text: "Octodūrus, ī, Octodūrus, a village. See map on page 34." },
+      ],
+      notes: [
+        "English (many causes had induced the mountaineers to resume the struggle … hostages in Roman hands) runs onto f.70.",
+      ],
+    },
+    {
+      folio: 70,
+      image: "IMG_1207",
+      heads: ["A COUNCIL OF WAR", "THE DECISION", "THE ATTACK"],
+      latin: [
+        {
+          text:
+            "Hīs rēbus nūntiātīs, Galba intellexit perīculum suīs esse maximum. Nam mūnītiōnēs nōndum perfectae¹³ sunt neque cōpia frūmentī in castrīs erat. Dēditiōne enim factā atque obsidibus datīs, Galba dē novō bellō nōn timuerat. Itaque centuriōnēs tribūnīsque mīlitum in concilium celeriter convēnērunt.",
+          marginalLines: [20],
+          footnoteNos: [13],
+        },
+        {
+          text:
+            "In eō conciliō omnēs intellexērunt sē in maximō salūtis perīculō esse. Vidēbant enim jam omnia ferē superiōra loca ā magnō hostium numerō complēta esse. Intellexērunt sē neque auxilia exspectāre posse neque frūmentī cōpiam habēre.",
+          marginalLines: [25],
+        },
+        {
+          text:
+            "Itaque prope¹⁴ jam dēspērātā¹⁵ salūte, nōnnūllī arbitrābantur oportēre sē, impedimentīs relictīs, ēruptiōne¹⁶ factā, statim ad salūtem contendere. Tandem in conciliō cōnstituērunt castra dēfendere.",
+          marginalLines: [30],
+          footnoteNos: [14, 15, 16],
+        },
+      ],
+      footnotes: [
+        { no: 13, text: "perficiō, perficere, perfēcī, perfectus, 3, tr., complete, finish." },
+        { no: 14, text: "prope, adv., almost." },
+        { no: 15, text: "dēspērō, 1, tr., despair of." },
+        { no: 16, text: "ēruptiō, ēruptiōnis, sortie, sally." },
+      ],
+      notes: [
+        "OCR: the very first line runs into the gutter (\"…suīs esse maxi-\"), word clipped at the photo's right edge — reads as \"maximum\" by sense but END IS NOT VISIBLE; flag for re-verification (photo angle). Printed above per the photo-read's merged reading; not silently corrected beyond it.",
+        'Boxed feature VERBATIM: "[NOTE TO THE STUDENT. Galba\'s situation is now clear to you: Caesar is far away in Italy; the rest of the Roman army is distantly scattered in garrisons throughout Gaul; no help can be expected; provisions are low and cannot be replenished. What would you do, were you Galba, surrounded and outnumbered, bearing the responsibility for a Roman legion and the honor of the Roman name?]" — the book\'s own decision-point pedagogy; reading-path lane, not an exercise.',
+        'English carry-over ("and they feared that the troops were there not merely to protect the trade route but to take permanent possession of their lands").',
+        'English under THE ATTACK runs onto f.71 ("The Romans had but a brief time to prepare, and then the enemy were attacking, hurling down stones and javelins from").',
+      ],
+    },
+    {
+      folio: 71,
+      image: "IMG_1208",
+      heads: ["A LAST HOPE", "THE SORTIE", "GALBA WITHDRAWS"],
+      latin: [
+        {
+          text:
+            "Mīlitēs quod jussī sunt faciēbant, et, cum subitō¹⁷ ex omnibus portīs¹⁸ impetum in Gallōs fēcissent, hostēs, perterritī, sustinēre nōn potuērunt. Ita commūtātā fortūnā, nostrī magnum hostium numerum interfēcērunt; reliquōs territōs in fugam dedērunt. Omnibus hostium cōpiīs pulsīs, nostrī sē in castra recēpērunt.",
+          marginalLines: [35],
+          footnoteNos: [17, 18],
+        },
+        {
+          text:
+            "Itaque hōc perīculō atque inopiā frūmentī permōtus, posterō diē,¹⁹ omnibus ejus vīcī²⁰ aedificiīs²¹ incēnsīs, in prōvinciam revertī contendit, ac, nūllō hoste prohibente, legiōnem in Nan-",
+          footnoteNos: [19, 20, 21],
+          runsOnto: "f.72 (\"tuātēs…\")",
+        },
+      ],
+      footnotes: [
+        { no: 17, text: "subitō, adv., suddenly." },
+        { no: 18, text: "The camp had four gates." },
+        {
+          no: 19,
+          text: "posterus, a, um, following, next; posterō diē; ablative of time when, Gr. 920.",
+          grammarRefs: ["920"],
+        },
+        { no: 20, text: "vīcus, ī, village." },
+        { no: 21, text: "aedificium, ī, building." },
+      ],
+      notes: [
+        'English carry-over ("the heights upon the open camp. At first the Romans, true to their traditions, resisted vigorously … Even the wounded fought on till their strength was gone.").',
+        "A LAST HOPE (English: six hours of fighting; senior centurion persuaded Galba; men stand quietly on the defensive, prepare a last desperate stroke).",
+        'English lead under GALBA WITHDRAWS: "But the danger to his small garrison still remained and Galba had no mind to tempt fortune again."',
+      ],
+    },
+    {
+      folio: 72,
+      image: "IMG_1209",
+      latin: [
+        {
+          text:
+            "tuātēs,²² inde in Allobrogēs, quī in prōvinciā incolunt, perdūxit ibique in hībernīs collocāvit.",
+          marginalLines: [40],
+          footnoteNos: [22],
+          runsOnto: "carry-over from f.71 — sentence join \"in Nan-|tuātēs\"",
+        },
+      ],
+      footnotes: [{ no: 22, text: "Nantuātēs, Nantuātum, the Nantuates." }],
+      notes: [
+        'English close: "Thus, for once, the Romans could not maintain their position. But they were to return." Rest of page blank. Story 4 END (68–72).',
+      ],
+    },
+  ],
+  grammarRefs: STORY_4_GRAMMAR_REFS,
+  lineCensus: "running paragraphs with margin numbers 5–40 continuous (photo-read 2026-10-28).",
+  specs: [
+    {
+      id: "sy-s4-vocab",
+      kind: "vocab-recall",
+      vocabScope: { sectionIds: ["part2-story-4-alps"], lemmas: STORY_4_VOCAB_LEMMAS },
+      provenance: { book: "latin2", folio: 68 },
+    },
+    {
+      id: "sy-s4-translate-l2e",
+      kind: "translate-l2e",
+      vocabScope: { sectionIds: ["part2-story-4-alps"] },
+      params: { frameId: "sy-s4-blocks" },
+      provenance: { book: "latin2", folio: 68 },
+    },
+    {
+      id: "sy-s4-gr920",
+      kind: "constructions-recall",
+      grammarRef: "920",
+      vocabScope: { sectionIds: ["part2-story-4-alps"] },
+      provenance: { book: "latin2", folio: 71 },
+    },
+  ],
+};
+
 /** The captured Path 1 stories, keyed by the LATIN2_STRUCTURE section id. */
 export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
   "part2-story-1-helvetii": STORY_1,
   "part2-story-2-german-peril": STORY_2,
   "part2-story-3-belgians": STORY_3,
+  "part2-story-4-alps": STORY_4,
 };
