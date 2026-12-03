@@ -1,7 +1,7 @@
 // Verbum — Latin 2 (Henle Second Year Latin, 1943): Path 1 story captures.
 //
 // ⚠️ READING CONTENT, NOT DRILL ANSWERS. Part II's adapted Caesar stories are
-// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–5 ARE
+// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–6 ARE
 // CAPTURED HERE. This file carries the captured story apparatus keyed by the
 // LATIN2_STRUCTURE Part II section ids, following the spine capture pattern
 // (LATIN2_SECTION_EXERCISES / LATIN2_SECTION_VOCAB in data/latin2.ts): keyed
@@ -3192,6 +3192,360 @@ const STORY_5: Latin2Story = {
   ],
 };
 
+
+/** Story 6's §-refs as printed (fn cites, deduped). */
+const STORY_6_GRAMMAR_REFS = ["922"];
+
+/** Story 6's footnote-glossed headwords (no W-t-R block in this story). */
+const STORY_6_VOCAB_LEMMAS = [
+  "Suēbī",
+  "Usipetēs",
+  "Tēncterī",
+  "īnfluō",
+  "Menapiī",
+  "ad",
+  "aedificium",
+  "clam",
+  "simulō",
+  "trīduī viam",
+  "rūrsus",
+  "inopīnāns",
+  "opprimō",
+  "cōpiīs",
+  "alō",
+  "animus",
+  "rēs frūmentāria",
+  "dēligō",
+  "discussus",
+  "perfidia",
+  "inrumpō",
+  "paulisper",
+  "carrus",
+  "multitūdō",
+  "mulier",
+  "abjiciō",
+  "ējiciō",
+  "cōnfluēns",
+  "Mosa",
+  "pereō",
+  "incolumis",
+];
+
+// ── Story 6 — 6. THE MASSACRE OF THE USIPETES (f.90–98) ──────────────────
+
+const STORY_6: Latin2Story = {
+  sectionId: "part2-story-6-usipetes",
+  title: "6. THE MASSACRE OF THE USIPETES",
+  folioRange: [90, 98],
+  pages: [
+    {
+      folio: 90,
+      image: "IMG_1227",
+      heads: ["6. THE MASSACRE OF THE USIPETES", "INTRODUCTION", "THE ARRIVAL OF THE GERMANS"],
+      latin: [
+        {
+          text:
+            "Suēbōrum² gēns est longē maxima et fortissima Germānōrum omnium. Cum fīnitimīs gentibus bellum saepe gerēbant. Suēbōrum² impetūs Usipetēs³ et Tēncterī⁴ diūtius sustinēre nōn po-",
+          footnoteNos: [2, 3, 4],
+          runsOnto: "f.91 (\"terant. Itaque hī ex fīnibus…\")",
+        },
+      ],
+      footnotes: [
+        { no: 1, text: "See \"The German Peril,\" pages 51-53." },
+        {
+          no: 2,
+          text: "Suēbī, Suēbōrum, the Suebi, a powerful nation of central Germany including several tribes.",
+        },
+        { no: 3, text: "Usipetēs, Usipetum, the Usipetes (ū sĭp ē tēz)." },
+        { no: 4, text: "Tēncterī, Tēncterōrum, the Tencteri (tĕngk tē rī)." },
+      ],
+      notes: [
+        "English intro paras (Caesar's defeat of Ariovistus gained two advantages — posed as defender of the Gauls against German invasion, of immense value in reconciling the Gallic tribes to his control; drove from Gaul the one power strong enough to challenge Roman influence; campaign committed him to continued vigilance along the eastern frontier—the Rhine. // 55 B.C.: a German horde of some 400,000 persons appeared on the eastern bank of the Rhine — the Usipetes and the Tencteri, driven from central Germany by the warlike Suebi, seeking land and food in Gaul; if allowed in, a new powerful rival; disaffected Gauls might welcome them as allies; only vigorous and rapid action could protect Roman—and his own—interests).",
+        "fn¹ rides the English intro para. No W-t-R block on this page; no marg. line numbers (short block).",
+      ],
+    },
+    {
+      folio: 91,
+      image: "IMG_1228",
+      heads: ["THE MENAPII PREVENT A CROSSING", "THE GERMAN STRATAGEM"],
+      latin: [
+        {
+          text:
+            "terant. Itaque hī ex fīnibus suīs exiērunt et tandem ad Rhēnum pervēnērunt et id flūmen, nōn longē ā marī⁵ quō Rhēnus īnfluit,⁶ trānsīre cōnstituērunt. Menapiī⁷ hās regiōnēs incolēbant.",
+          lineNo: 5,
+          footnoteNos: [5, 6, 7],
+          runsOnto: "carry-over from f.90 — sentence join \"po-|terant\"",
+        },
+        {
+          text:
+            "Hī ad⁸ utramque rīpam flūminis agrōs et aedificia⁹ habēbant sed, Germānōrum¹⁰ adventū perterritī, ex eīs agrīs quōs trāns flūmen habuerant in Galliam fūgērunt et, collocaātīs in rīpā praesidiīs, Germānōs trānsīre prohibēbant.",
+          lineNo: 10,
+          footnoteNos: [8, 9, 10],
+        },
+        {
+          text:
+            "Illī, cum neque vī contendere propter inopiam nāvium¹¹ neque clam¹² trānsīre propter praesidia Menapiōrum⁷ possent, revertī sē in suās regiōnēs simulāvērunt¹³ et trīduī viam¹⁴ prōgressī rūrsus¹⁵ revertērunt.¹⁶",
+          lineNo: 15,
+          footnoteNos: [11, 12, 13, 14, 15, 16],
+        },
+        {
+          text:
+            "Eōrum equitātus, hōc itinere ūnā nocte¹⁷ cōnfectō, inopīnantēs¹⁸ Menapiōs⁷ subitō oppressit¹⁹ quī, dē Germānōrum profectiōne per explōrātōrēs certiōrēs factī, sine metū trāns Rhēnum in suōs agrōs reverterant. Hīs interfectīs nāvibusque eōrum captīs, Germānī flūmen celeriter trānsiērunt atque reliquam partem Menapiōrum¹³ subitō oppressērunt.¹⁹",
+          footnoteNos: [17, 18, 19, 13, 19],
+        },
+      ],
+      footnotes: [
+        { no: 5, text: "See map, page 100." },
+        { no: 6, text: "īnfluō, īnfluere, īnflūxī, 3, intr., flow into, empty into." },
+        { no: 7, text: "Menapiī, Menapiōrum, the Menapiī (mē nā'pī ī), a Gallic tribe." },
+        { no: 8, text: "ad; we would say on." },
+        { no: 9, text: "aedificium, ī, building." },
+        { no: 10, text: "The Usipetes and the Tencteri numbered about 430,000 persons." },
+        { no: 11, text: "The Menapii had, of course, taken all the boats to the western bank." },
+        { no: 12, text: "clam, adv., secretly." },
+        { no: 13, text: "simulō, 1, tr.; acc. w. infin., pretend." },
+        { no: 14, text: "trīduī viam: a three days' journey." },
+        { no: 15, text: "rūrsus, adv., again." },
+        { no: 16, text: "Revertor in the perfect has two forms, reversus sum or revertī." },
+        {
+          no: 17,
+          text: "ūnā nocte; time within which, Gr. 922.",
+          grammarRefs: ["922"],
+        },
+        { no: 18, text: "inopīnāns (gen. inopīnantis), unawares, not expecting, off-guard." },
+        { no: 19, text: "opprimō, opprimere, oppressī, oppressus, 3, tr., overwhelm, surprise." },
+      ],
+      notes: [
+        "OCR: \"collocaātīs\" prints with doubled a (expected \"collocātīs\"); print as seen, verify from photo.",
+        "OCR: final \"Menapiōrum¹³\" — superscript prints as ¹³ but fn13 = simulō; likely intended ⁷ (Menapii) as earlier in the page; verify at capture.",
+        "No W-t-R block on this page.",
+      ],
+    },
+    {
+      folio: 92,
+      image: "IMG_1229",
+      heads: ["CAESAR RETURNS TO GAUL", "THE PLEA OF THE ENVOYS—CAESAR'S ANSWER"],
+      latin: [
+        {
+          text:
+            "²⁰ Omnibus eōrum aedificiīs²⁰ occupātīs, reliquam partem hiemis sē eōrum cōpiīs²¹ aluērunt.²²",
+          lineNo: 20,
+          footnoteNos: [20, 21, 22],
+          runsOnto: "carry-over from f.91",
+        },
+        {
+          text:
+            "Hīs dē rēbus Caesar, quī in Galliā Citeriōre erat, certior factus est.",
+        },
+        {
+          text:
+            "Principibus Galliae undique ad sē vocātīs, Caesar, animīs²³ eōrum cōnfīrmātīs equitātūque imperātō, bellum cum Germānīs gerere cōnstituit. Rē frūmentāriā²⁴ comparātā equitibusque dēlēctīs,²⁵ iter in ea loca facere coepit quibus in locīs esse Germānōs audiēbat.",
+          lineNo: 25,
+          footnoteNos: [23, 24, 25],
+        },
+        {
+          text:
+            "Ā quibus cum nōn longē abesset, lēgātī ab eīs vēnērunt quōrum haec fuit ōrātiō:",
+          lineNo: 30,
+        },
+      ],
+      footnotes: [
+        { no: 20, text: "aedificium, ī, building." },
+        { no: 21, text: "cōpiīs; i.e., on the supplies stored up by the Menapii." },
+        { no: 22, text: "alō, alere, aluī, 3, tr., feed, support." },
+        { no: 23, text: "animus, ī, mind, spirit." },
+        { no: 24, text: "rēs (rei) frūmentāria (ae), grain supply." },
+        {
+          no: 25,
+          text: "dēligō, dēligere, dēlēgī, dēlēctus, 3, tr., select. Caesar picked out the most trustworthy contingents from the cavalry he had levied on the Gauls.",
+        },
+      ],
+      notes: [
+        "English para (danger of a serious general revolt; set out earlier than usual; some tribes already secretly negotiating with the Germans; Germans moving deeper; Caesar determined to hold a council of chiefs while concealing his knowledge of their dealings).",
+        "English block quote begins: \"\"We have not sought war with the Roman people,\" they said in effect, \"nor will we refuse battle if attacked. We have come to\" — runs onto f.93.",
+        "OCR/print: fn20 superscript repeats the head-word (aedificiīs²⁰) — as printed.",
+      ],
+    },
+    {
+      folio: 93,
+      image: "IMG_1230",
+      footnotes: [{ no: 26, text: "The Gallic War, tr. by H. J. Edwards, p. 191." }],
+      notes: [
+        "Illustration: \"THE ROMANS GET GRAIN FROM THE GAULS\" (covered wagon, soldiers with grain baskets). Folio interp. between 92/94 (folio corner not in frame).",
+        "English block quote carry-over: \"…Gaul unwillingly, driven from our own homes. Either grant us lands in Gaul or allow us to hold the ones we have acquired by conquest.\" — Caesar answered: no peace while they remained in Gaul; men unable to defend their own territories should not seize those of others; no unoccupied lands in Gaul for so large a host. — The envoys: would report to their people and return in three days, asked him not to move his camp nearer. Caesar: could not grant that request; knew they had sent a large cavalry detachment days before to the Ambivariti across the Meuse for booty and corn; supposed they were waiting for this cavalry and sought to interpose delay.²⁶",
+        "No Latin text, no W-t-R on this page.",
+      ],
+    },
+    {
+      folio: 94,
+      image: "IMG_1231",
+      heads: [
+        "THE ENVOYS RETURN—THEIR PLEA FOR DELAY",
+        "CAESAR'S INSTRUCTION TO THE CAVALRY",
+        "TREACHERY",
+      ],
+      latin: [
+        {
+          text:
+            "Hostēs autem, ut prīmum nostrōs equitēs cōnspexērunt, impetū subitō factō nostrōs celeriter perturbāvērunt. Complūrībus",
+          runsOnto: "f.95 (\"nostrīs dējectīs…\")",
+        },
+      ],
+      footnotes: [{ no: 27, text: "The Gallic War, tr. by H. J. Edwards, pp. 191 and 193." }],
+      notes: [
+        "English block quotes — THE ENVOYS RETURN—THEIR PLEA FOR DELAY (deputies met him on the march twelve miles away; besought him not to advance further; asked cavalry sent forward to prevent engagement; opportunity of sending deputies to the Ubii; hope: if Ubii chiefs and senate pledged faith on oath, the Germans would accept Caesar's terms; asked three days; Caesar supposed the pleas aimed at the absent cavalry's return; said he would advance no further than four miles that day, to get water; instructed them to meet him next day with as large a number as they could, that he might take cognisance of their demands).",
+        "CAESAR'S INSTRUCTION TO THE CAVALRY — English (commanders with all the cavalry: not to provoke an engagement; if provoked, hold ground until he himself with the army came up nearer).",
+        "TREACHERY — English (enemy had no more than eight hundred cavalry — the Meuse party not yet returned; our men, five thousand strong, had nothing to fear; the deputies had left Caesar but a short while before, having asked for a truce that day).²⁷",
+        "No W-t-R on this page; no marg. line numbers on the short Latin opener.",
+      ],
+    },
+    {
+      folio: 95,
+      image: "IMG_1232",
+      heads: ["CAESAR'S PLAN", "CAESAR SEIZES AN OPPORTUNITY"],
+      latin: [
+        {
+          text:
+            "nostrīs dējectīs, reliquōs in fugam conjēcērunt atque ita perterrītōs ēgērunt ut usque in cōnspectum agminis nostrī fūgerint,²⁸",
+          footnoteNos: [28],
+          runsOnto: "carry-over from f.94 — sentence join \"Complūrībus|nostrīs\"",
+        },
+      ],
+      footnotes: [
+        {
+          no: 28,
+          text: "The cavalry, of course, was composed of Gallic levies. They had a deep-seated fear of the Germans and it is not surprising that they easily became alarmed.",
+        },
+        {
+          no: 29,
+          text:
+            "Is this the remark of a propagandist? Is it justified? (See the discussion, pages 96-98.) Bennett comments: \"The circumstances indicate that this charge of treachery is not justified. Caesar is apparently endeavoring to offer an excuse for his own attack upon the Usipetes and Tencteri. The attack of the previous day upon the Roman cavalry could hardly have been deliberately planned; it was rather the sudden act of a few impetuous Germans; otherwise ambassadors would scarcely have ventured to come at all.\" Charles E. Bennett, Caesar's Gallic War (Books I-IV). Allyn and Bacon, 1903, p. 226.",
+        },
+        { no: 30, text: "The Gallic War, tr. by H. J. Edwards, p. 195." },
+      ],
+      notes: [
+        "English block quote — CAESAR'S PLAN (ought no longer to receive deputies nor accept conditions from tribes that sought peace by guile and treachery then began war; height of madness to wait till enemy's forces increased and cavalry returned; knowing the fickleness of the Gauls, apprehended how much influence the enemy had already acquired over them by a single engagement; no time to form plans should be given them; communicated to the lieutenant-generals and quartermaster-general his purpose not to lose a day in giving battle).",
+        "CAESAR SEIZES AN OPPORTUNITY — English block quote (\"Then, most fortunately, a certain thing occurred. The next morning, as treacherous and as hypocritical as ever,²⁹ a large company of Germans, which included all the principal and senior men, came to his quarters, with a double object—to clear themselves (so they alleged) for engaging in a battle the day before contrary to the agreement and to their own request therein, and also by deceit to get what they could in respect of the truce.\"³⁰).",
+        "fn29's \"(See the discussion, pages 96-98)\" confirms printed pp. 96–98 = f.96–98.",
+      ],
+    },
+    {
+      folio: 96,
+      image: "IMG_1233",
+      heads: ["CAESAR MOVES AGAINST THE ENEMY", "DISCUSSION"],
+      latin: [
+        {
+          text:
+            "Caesar illōs retinērī jussit; ipse omnēs cōpiās ē castrīs dūxit equitātumque agmen sequī jussit.",
+          lineNo: 35,
+        },
+        {
+          text:
+            "Aciē triplicī īnstructā et celeriter itinere cōnfectō, ad hostium castra subitō pervēnit. Germānī, celeritāte adventūs nostrī et discussū³¹ suōrum perterritī, vehementer perturbābantur. Mīlitēs vērō nostrī, Germānōrum perfidiā³² incitātī, in castra irrūpērunt.³³",
+          lineNo: 40,
+          footnoteNos: [31, 32, 33],
+        },
+        {
+          text:
+            "Quō locō quī celeriter arma capere potuērunt paulisper³⁴ nostrīs restitērunt atque inter carrōs³⁵ impedīmentaquo proelium commisērunt; sed reliqua multitūdō³⁶ puerōrum mulierumque³⁷—nam cum omnibus suīs domō exierant Rhēnumque trānsierant—fugere coepit.",
+          lineNo: 45,
+          footnoteNos: [34, 35, 36, 37],
+        },
+        {
+          text:
+            "Quōs ut īnsequerētur atque interficeret, Caesar equitātum mīsit. Germānī, clāmōre auditō, cum suōs interficī vidērent, armīs abjectīs³⁸ signīsque relictīs, sē ex castrīs ējēcērunt,³⁹ et cum ad cōnfluentem⁴⁰ Mosae⁴¹ et Rhēnī pervēnissent, magnō numerō interfectō, reliquī sē in flūmen jēcērunt atque ibi timōre et vī flūminis periērunt.⁴²",
+          lineNo: 50,
+          footnoteNos: [38, 39, 40, 41, 42],
+        },
+        {
+          text: "Nostrī ad ūnum omnēs incolumēs⁴³ sē in castra recēpērunt.",
+          footnoteNos: [43],
+        },
+      ],
+      footnotes: [
+        {
+          no: 31,
+          text: "discussus, ūs, departure. By seizing those who had come to his camp, Caesar had deprived the Germans of all leadership.",
+        },
+        { no: 32, text: "perfidia, ae, treachery." },
+        { no: 33, text: "inrumpō, inrumpere, inrūpī, inruptus, 3, tr., break in, force a way in." },
+        { no: 34, text: "paulisper, adv., a little while." },
+        { no: 35, text: "carrus, ī, wagon, cart." },
+        { no: 36, text: "multitūdō, multitūdinis, multitude, throng." },
+        { no: 37, text: "mulier, mulieris, f., woman." },
+        { no: 38, text: "abjiciō, abjicere, abjēcī, abjectus, 3, tr., throw away, throw down." },
+        { no: 39, text: "ējiciō, ējicere, ējēcī, ējectus, 3, tr., throw out, hurl out." },
+        { no: 40, text: "cōnfluēns, cōnfluentis, f., confluence." },
+        { no: 41, text: "Mosa, ae, the Mosa (a river), now called the Meuse." },
+        {
+          no: 42,
+          text: "pereō, perīre, periī, peritum, irreg., intr., perish, die (compound of per and eō).",
+        },
+        { no: 43, text: "incolumis, e, safe." },
+      ],
+      notes: [
+        "OCR: \"impedīmentaquo\" — enclitic prints with q (expected \"impedīmentaque\"); print as seen, verify from photo.",
+        "DISCUSSION — English opens: \"You have now read most of Caesar's own account of the mas-\" — runs onto f.97.",
+        "No W-t-R on this page.",
+      ],
+    },
+    {
+      folio: 97,
+      image: "IMG_1234",
+      footnotes: [
+        {
+          no: 44,
+          text: "Suetonius, translated by J. C. Rolfe. Loeb Classical Library, Harvard University Press. Vol. I, p. 33.",
+        },
+      ],
+      notes: [
+        "Illustration: \"THE MASSACRE OF THE GERMANS\" (signed by the artist, signature illegible in frame). Folio interp. between 96/98 (folio corner not in frame).",
+        "English block carry-over: \"…sacre. He has been careful to give the reasons on which he based his action, for he well knew that political enemies might find here an opportunity to attack him and his policy. But he calmly sets down the facts—his deliberate retention of the German leaders, his determined attack on the camp, the indiscriminate massacre of men, women, and children. Was he justified from a military and diplomatic standpoint? Was he justified from a moral standpoint?\" — Referring to such incidents, Suetonius (a Roman historian writing over a century and a half later, about A.D. 120) says: \"After that he [Caesar] did not let slip any pretext for war, however unjust and dangerous it might be, picking quarrels as well with allied, as with hostile and barbarous nations; so that once the senate decreed that a commission be sent to inquire into the conditions of the Gallic provinces, and some even recommended that Caesar be handed over to the enemy. But as his enterprises prospered, thanksgivings were appointed in his honour oftener and for longer periods than for anyone before his time.\"⁴⁴",
+        "No Latin text on this page.",
+      ],
+    },
+    {
+      folio: 98,
+      image: "IMG_1235",
+      footnotes: [
+        {
+          no: 45,
+          text: "T. Rice Holmes, Caesar's Conquest of Gaul. London, Oxford University Press, 1931. p. 74.",
+        },
+      ],
+      notes: [
+        "English: T. Rice Holmes, a distinguished modern scholar, also comments on this incident: \"The conduct of Caesar was fiercely condemned by Cato and others in the Roman Senate. The refusal to listen to the explanation of the German chiefs; their detention, contrary, as it appeared, to the law of nations; and then the virtual extermination of an entire people,—these things perhaps shocked sensitive consciences, and certainly gave a handle to political opponents. Cato actually proposed that the perfidious Governor should be given up to the Germans. Caesar pursued his course unmoved. The sacrifice of life was appalling; but it was made once for all. Thoroughly cowed, the Germans thenceforward ceased to disturb the tranquillity of Gaul.\"⁴⁵ Rest of page mostly blank — Story 6 END (90–98).",
+        "Right-page sliver confirms Story 7 opens on f.99 (\"7. THE FI[RST INVASION OF BRITAIN]\" + \"CAES[AR CROSSES THE RHINE]\").",
+      ],
+    },
+  ],
+  grammarRefs: STORY_6_GRAMMAR_REFS,
+  lineCensus:
+    "no marg. line numbers on f.90 (short block); 5–30 continuous f.91–92; none f.93–95 (illus/English blocks + short Latin openers); 35–50 continuous f.96. Ftn numbering 1–45 continuous, story-local (photo-read 2026-10-28).",
+  specs: [
+    {
+      id: "sy-s6-vocab",
+      kind: "vocab-recall",
+      vocabScope: { sectionIds: ["part2-story-6-usipetes"], lemmas: STORY_6_VOCAB_LEMMAS },
+      provenance: { book: "latin2", folio: 90 },
+    },
+    {
+      id: "sy-s6-translate-l2e",
+      kind: "translate-l2e",
+      vocabScope: { sectionIds: ["part2-story-6-usipetes"] },
+      params: { frameId: "sy-s6-blocks" },
+      provenance: { book: "latin2", folio: 90 },
+    },
+    {
+      id: "sy-s6-gr922",
+      kind: "constructions-recall",
+      grammarRef: "922",
+      vocabScope: { sectionIds: ["part2-story-6-usipetes"] },
+      provenance: { book: "latin2", folio: 91 },
+    },
+  ],
+};
+
 /** The captured Path 1 stories, keyed by the LATIN2_STRUCTURE section id. */
 export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
   "part2-story-1-helvetii": STORY_1,
@@ -3199,4 +3553,5 @@ export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
   "part2-story-3-belgians": STORY_3,
   "part2-story-4-alps": STORY_4,
   "part2-story-5-seacoast": STORY_5,
+  "part2-story-6-usipetes": STORY_6,
 };
