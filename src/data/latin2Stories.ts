@@ -1,7 +1,7 @@
 // Verbum — Latin 2 (Henle Second Year Latin, 1943): Path 1 story captures.
 //
 // ⚠️ READING CONTENT, NOT DRILL ANSWERS. Part II's adapted Caesar stories are
-// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–10 ARE
+// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–11 ARE
 // CAPTURED HERE. This file carries the captured story apparatus keyed by the
 // LATIN2_STRUCTURE Part II section ids, following the spine capture pattern
 // (LATIN2_SECTION_EXERCISES / LATIN2_SECTION_VOCAB in data/latin2.ts): keyed
@@ -14363,6 +14363,121 @@ const STORY_10: Latin2Story = {
 };
 
 
+
+/** Story 11's §-refs as printed (fn cites, deduped) — none printed; the eight
+ *  fns are pure glosses (incl. the Rōmae locative note). */
+const STORY_11_GRAMMAR_REFS = [] as const;
+
+/** Story 11's footnote-glossed headwords (no W-t-R block in this story). */
+const STORY_11_VOCAB_LEMMAS = [
+  "inimīcus",
+  "Rōmae",
+  "īrātus",
+  "nōn sōlum",
+  "conjūrātī",
+  "quīdam",
+  "legō",
+  "deinde",
+];
+
+// ── Story 11 — 11. DĒ MORTE CAESARIS (f.264–265) ──────────────────────────
+//
+// Two-folio close of Part II: Caesar's supremacy, the conspiracy, and the
+// assassination — carrying the famous \"Et tū, Brūte?\" line verbatim. No
+// W-t-R block; gloss-fns only. Part II's Latin text closes on f.265 (blank
+// verso with faint show-thru \"PART III JESUS CHRISTUS REX REGUM\" — the
+// Part III divider page is f.267, per the photo-read).
+
+const STORY_11: Latin2Story = {
+  sectionId: "part2-story-11-morte-caesaris",
+  title: "11. DĒ MORTE CAESARIS",
+  folioRange: [264, 265],
+  pages: [
+    {
+      folio: 264,
+      image: "IMG_1406",
+      latin: [
+        {
+          text:
+            "Ita Caesar, omnibus inimīcīs¹ superātīs, summum in rē pūblicā imperium sōlus obtinēbat. Populō Rōmānō bellīs et perīculīs paene cōnfēctō, pācem in Italiā et in prōvinciīs cōnfīrmābat. Omnia et Rōmae² et in prōvinciīs dīligentissimē administrābat. Omnia ipse ēgit.",
+          lineNo: 5,
+          footnoteNos: [1, 2],
+        },
+        {
+          text:
+            "Erant autem multī quī ex hāc rē magnum dolōrem cēpērunt. Aliī enim lībertātem quam ā mājōribus accēperant memoriā tenē-bant atque recipere retinēreque voluērunt. Aliī īrātī³ erant quod Caesar praemia sibī nōn dedisset. Aliīs magnō dolōrī erat tōtum imperium esse in ūnō homine. Praetereā Caesarem nōn sōlum⁴ imperium sed etiam rēgīs nōmen cupere arbitrātī sunt.",
+          lineNo: 10,
+          footnoteNos: [3, 4],
+        },
+        {
+          text:
+            "Itaque contrā Caesarem conjūrāvērunt. Principēs erant Brūtus et Cassius. Uterque amīcus Caesarīs erat. (Brūtus classī quam in bellō Venetōrum fēcerat ā Caesare praefectus erat.) Caesar in senātum saepe sine armīs veniēbat. Itaque, diē cōnstitūtā, con-jūrātī⁵ in senātum vēnērunt et adventum Caesaris expectābant. Ille in viā dē perīculō monitus est, nam quīdam⁶ amīcus litterās dē eā rē cōnscrīptās eī in senātum ineuntī dedit. Caesar tamen eās nōn lēgit⁷ sed in manū retinēbat. Cum in senātum vēnisset, circumventus ab illīs, \"Quid cupitīs?\" inquit. Deinde,⁸ cum gladiōs cōnspexisset, \"Quis mē contrā hōrum vim dēfendet?\" Nēmō tamen eī auxiliō vēnīt. Eum conjūrātī⁵ statim gladiīs aggressī sunt. Pri-mum Caesar sē fortiter dēfendit. Ubi, autem, Brūtum, amīcum",
+          lineNo: 15,
+          footnoteNos: [5, 6, 7, 8],
+          runsOnto: "f.265 (\"suum, inter inimīcōs vīdīt…\")",
+        },
+      ],
+      footnotes: [
+        { no: 1, text: "inimīcus, ī, enemy." },
+        { no: 2, text: "Rōmae; locative case, at Rome." },
+        { no: 3, text: "īrātus, a, um, angry." },
+        { no: 4, text: "nōn sōlum . . . sed etiam, not only . . . but also." },
+        { no: 5, text: "conjūrātī, conjūrātōrum, conspirators." },
+        { no: 6, text: "quīdam, quaedam, quoddam, certain." },
+        { no: 7, text: "legō, legere, lēgī, lectus, 3, tr., read." },
+        { no: 8, text: "deinde, next, thereupon." },
+      ],
+      notes: [
+        "Join: f.263 \"aut cēpit aut occīdit.\" + f.264 \"Ita Caesar…\" (new sentence). Printed folio 264 ✓. No W-t-R block (gloss-fns only).",
+      ],
+    },
+    {
+      folio: 265,
+      image: "IMG_1407",
+      latin: [
+        {
+          text:
+            "suum, inter inimīcōs vīdīt, \"Et tū,\" inquit, \"Brūte?\" neque jam resistere cōnābātur.",
+          lineNo: 25,
+          runsOnto: "carry-over from f.264 — join \"Brūtum, amīcum | suum\"",
+        },
+        {
+          text:
+            "Ita occīsus est Julius Caesar, omnium Rōmānōrum maximus atque fortissimus.",
+        },
+      ],
+      notes: [
+        "STORY 11 END (2 pages: 264–265) — Part II Latin text closes here. Rest blank; faint show-thru \"PART III JESUS CHRISTUS REX REGUM\" ✓ (Part III divider = f.267).",
+        "🏁 OWNER-FLAGGED OCR/PRINT ANOMALIES (summary, Story 11): none beyond the story-10 \"c[on]tendit\" bracket noted on f.263. Story 11 END (264–265); PATH 1 DATA-COMPLETE (Stories 1–11).",
+      ],
+    },
+  ],
+  grammarRefs: [...STORY_11_GRAMMAR_REFS],
+  lineCensus: "5/10/15/20 f.264; 25 f.265 — continuous 5→25 by 5s, no gaps observed.",
+  specs: [
+    {
+      id: "sy-s11-vocab",
+      kind: "vocab-recall",
+      vocabScope: { sectionIds: ["part2-story-11-morte-caesaris"], lemmas: STORY_11_VOCAB_LEMMAS },
+      provenance: { book: "latin2", folio: 264 },
+    },
+    {
+      id: "sy-s11-translate-l2e",
+      kind: "translate-l2e",
+      vocabScope: { sectionIds: ["part2-story-11-morte-caesaris"] },
+      params: { frameId: "sy-s11-blocks" },
+      provenance: { book: "latin2", folio: 264 },
+    },
+    {
+      id: "sy-s11-parse",
+      kind: "parse",
+      vocabScope: { sectionIds: ["part2-story-11-morte-caesaris"] },
+      provenance: { book: "latin2", folio: 264 },
+    },
+  ],
+};
+
+
 /** The captured Path 1 stories, keyed by the LATIN2_STRUCTURE section id. */
 export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
   "part2-story-1-helvetii": STORY_1,
@@ -14375,4 +14490,5 @@ export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
   "part2-story-8-north": STORY_8,
   "part2-story-9-all-gaul": STORY_9,
   "part2-story-10-civil-war": STORY_10,
+  "part2-story-11-morte-caesaris": STORY_11,
 };
