@@ -1,7 +1,7 @@
 // Verbum — Latin 2 (Henle Second Year Latin, 1943): Path 1 story captures.
 //
 // ⚠️ READING CONTENT, NOT DRILL ANSWERS. Part II's adapted Caesar stories are
-// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–9 ARE
+// the book's own reading sequence (Path 1, pp. 17–265); STORIES 1–10 ARE
 // CAPTURED HERE. This file carries the captured story apparatus keyed by the
 // LATIN2_STRUCTURE Part II section ids, following the spine capture pattern
 // (LATIN2_SECTION_EXERCISES / LATIN2_SECTION_VOCAB in data/latin2.ts): keyed
@@ -14282,6 +14282,87 @@ const STORY_9: Latin2Story = {
 };
 
 
+
+/** Story 10's §-refs as printed (fn cites, deduped) — none printed; the four
+ *  fns are pure glosses (Pompējus/Graecia/Hispānia/Pharsālus). */
+const STORY_10_GRAMMAR_REFS = [] as const;
+
+/** Story 10's footnote-glossed headwords (no W-t-R block in this story). */
+const STORY_10_VOCAB_LEMMAS = ["Pompējus", "Graecia", "Hispānia", "Pharsālus"];
+
+// ── Story 10 — 10. THE CIVIL WAR (f.262–263) ──────────────────────────────
+//
+// Two-folio bridge story (BG/BC seam): an all-English intro page (f.262) then
+// one Latin summary block running Rubicon → Pharsālus (f.263), closing with an
+// all-English ¶. IMG_1404 = deleted-retake gap per folio map.
+
+const STORY_10: Latin2Story = {
+  sectionId: "part2-story-10-civil-war",
+  title: "10. THE CIVIL WAR",
+  folioRange: [262, 263],
+  pages: [
+    {
+      folio: 262,
+      image: "IMG_1403",
+      heads: ["10. THE CIVIL WAR"],
+      notes: [
+        "English intro paragraphs (printed folio 262 ✓), five, as the photo-read banked them: 1) Uxellodunum captured — \"Here Caesar amputated the right hands of the survivors and released them—as a continual reminder to their fellow Gauls of Roman vengeance.\" 2) Crassus to Mesopotamia 54 B.C., killed in battle the next year; Caesar vs Pompey final struggle; Pompey + senatorial party vs democratic politicians + Caesar; \"Political disorder grew at Rome; rioting broke out, and even the regular elections had to be suspended because of the turmoil.\" 3) \"All eyes were now turned in expectant dread towards the North.\" — Caesar at Italy's frontier with a seasoned loyal army; Marius/Sulla dictatorships memory. 4) \"Caesar's second term as governor was to expire in March, 49 B.C. … His enemies planned to crush him during that brief period. But would Caesar relinquish his command? Could he be forced to observe the constitutional regulations?\" 5) \"Caesar, a master of political strategy himself, understood very well the intentions of his enemies, and he was determined not to [runs onto f.263].\"",
+        "No Latin on this page. The photo-read compressed ¶ bodies 2–4 between the verbatim quotes — full verbatim re-type owed only if the owner asks for the page's English again (flagged here, per capture-method).",
+        "Story 10's image ids: f.262 = IMG_1403; IMG_1404 = deleted-retake gap per folio map (f.263 read from IMG_1405).",
+      ],
+    },
+    {
+      folio: 263,
+      image: "IMG_1405",
+      latin: [
+        {
+          text:
+            "Cum Caesar exercitum in Italiam dūceret, Pompējus¹ suās cōpiās in Graeciam² trānspōrtāvit. Italiā celeriter captā, Caesar in Hispāniam³ profectus, lēgātōs Pompējī quī illās regiōnēs tenēbant proeliō superāvit. Inde in Italiam reversus, magnās cōpiās in Graeciam trānspōrtāvit ibique diū cum Pompējō proeliīs c[on]tendit. Tandem, proeliō Pharsālī⁴ commīssō, Pompējum vīcit ējusque mīlitum magnum numerum aut cēpit aut occīdit.",
+          footnoteNos: [1, 2, 3, 4],
+          runsOnto:
+            "recto THE CIVIL WAR — the Civil War in summary (RUBICON → Pharsālus). OCR: \"c[on]tendit\" bracketed as banked (photo-read's restoration of the printed break) — verify at capture. No marg. numbers pinned by the photo-read.",
+        },
+      ],
+      footnotes: [
+        { no: 1, text: "Pompējus, ī, Pompey." },
+        { no: 2, text: "Graecia, ae, Greece." },
+        { no: 3, text: "Hispānia, ae, Spain." },
+        { no: 4, text: "Pharsālus, ī, Pharsalus, a city in Thessaly." },
+      ],
+      notes: [
+        "English carry-over from f.262 (¶ 5 tail, verbatim): \"…deliver himself into their power. Yet he tried hard to maintain his position without civil war. Hence there followed a period of violent political maneuvers, but at last Pompey, with the support of the senatorial party, undertook the defense of Italy and gave orders for a general levy. Caesar was officially declared a public enemy. Civil war was now inevitable, and, on January 11, 49 B.C., Caesar, contrary to the laws of Rome, at the head of his army, crossed the frontier at the river Rubicon.\"",
+        "English close (verbatim): \"Pompey fled to Egypt and was there assassinated. Caesar followed and, settling a civil war, placed Cleopatra on the Egyptian throne. Victorious campaigns in Africa and, once again, in Spain, finally crushed all opposition.\" — STORY 10 END (2 pages: 262–263).",
+        "Join: f.262 \"…he was determined not to\" + f.263 \"deliver himself into their power.\"",
+      ],
+    },
+  ],
+  grammarRefs: [...STORY_10_GRAMMAR_REFS],
+  lineCensus:
+    "none pinned by the photo-read (f.262 = all-English intro; f.263 = single Latin summary block without a pinned marg. number in the entry).",
+  specs: [
+    {
+      id: "sy-s10-vocab",
+      kind: "vocab-recall",
+      vocabScope: { sectionIds: ["part2-story-10-civil-war"], lemmas: STORY_10_VOCAB_LEMMAS },
+      provenance: { book: "latin2", folio: 263 },
+    },
+    {
+      id: "sy-s10-translate-l2e",
+      kind: "translate-l2e",
+      vocabScope: { sectionIds: ["part2-story-10-civil-war"] },
+      params: { frameId: "sy-s10-blocks" },
+      provenance: { book: "latin2", folio: 263 },
+    },
+    {
+      id: "sy-s10-parse",
+      kind: "parse",
+      vocabScope: { sectionIds: ["part2-story-10-civil-war"] },
+      provenance: { book: "latin2", folio: 263 },
+    },
+  ],
+};
+
+
 /** The captured Path 1 stories, keyed by the LATIN2_STRUCTURE section id. */
 export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
   "part2-story-1-helvetii": STORY_1,
@@ -14293,4 +14374,5 @@ export const LATIN2_SECTION_STORIES: Record<string, Latin2Story> = {
   "part2-story-7-britain": STORY_7,
   "part2-story-8-north": STORY_8,
   "part2-story-9-all-gaul": STORY_9,
+  "part2-story-10-civil-war": STORY_10,
 };
