@@ -38,6 +38,7 @@ import type { LessonProgress } from "~/engine/progress";
 import type { ExerciseResultDetail } from "~/engine/types";
 import { buildBookshelfModel, type ShelfBook } from "~/lib/bookshelfModel";
 import { LATIN2_STRUCTURE, LATIN2_SECTION_VOCAB } from "~/data/latin2";
+import { LATIN2_SECTION_STORIES } from "~/data/latin2Stories";
 import { latin2SectionLessonNumber } from "~/lib/latin2Sections";
 import { GALLIC_WAR_STRUCTURE } from "~/data/gallicWar";
 
@@ -82,6 +83,10 @@ export type BookStructureContentRef =
   | {
       folio: number | null;
       lessonNumber: number | null;
+      /** What a captured section opens into: the book's own story (Path 1
+       *  reader) or its exercises (the Part-IV four-phase loop). Absent →
+       *  "exercises" (the default session). */
+      kind?: "exercises" | "story";
       /** The section's printed vocabulary (uniform-menu step 2, PR #134's
        *  LATIN2_SECTION_VOCAB) — real section content the capture-section
        *  expansion panel renders. Absent when the section carries none. */
@@ -379,6 +384,10 @@ export function buildBook2StructureModel(
         contentRef: {
           folio: section.folio,
           lessonNumber: latin2SectionLessonNumber(section.id),
+          // A captured story opens the READER (Path 1); everything else
+          // opens the four-phase exercise session. The panel's copy/CTA
+          // follows this marker (menu honesty, story-reader brief §4).
+          kind: LATIN2_SECTION_STORIES[section.id] ? ("story" as const) : ("exercises" as const),
           ...(vocab && vocab.length > 0 ? { vocab } : {}),
         },
       };
