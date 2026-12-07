@@ -27,8 +27,8 @@ import {
   buildWebhookBody,
   signWebhookBody,
   WEBHOOK_EVENT,
-  type BugReportInput,
-} from "~/server/bugReport";
+} from "~/server/bugAlert";
+import type { BugReportInput } from "~/server/bugReport";
 
 let passed = 0;
 let failed = 0;
@@ -135,18 +135,18 @@ ok("event is exactly team.message", WEBHOOK_EVENT === "team.message", WEBHOOK_EV
 // ── Signature contract ─────────────────────────────────────────────────────
 {
   // Fixed vector: printf 'hello' | openssl dgst -sha256 -hmac 'key-test'
+  const vec = await signWebhookBody("hello", "key-test");
   ok(
     "lowercase hex sha256 HMAC (openssl vector)",
-    signWebhookBody("hello", "key-test") ===
-      "20b40a70423decae7084f35f9ecbc5c289e8d07fdd1e5a1ca8165be5fb3f9e13",
-    signWebhookBody("hello", "key-test"),
+    vec === "20b40a70423decae7084f35f9ecbc5c289e8d07fdd1e5a1ca8165be5fb3f9e13",
+    vec,
   );
   const body = buildWebhookBody(base);
-  const hex = signWebhookBody(body, "s3cret");
+  const hex = await signWebhookBody(body, "s3cret");
   ok("signature is 64 lowercase hex chars", /^[0-9a-f]{64}$/.test(hex), hex);
   ok(
     "signature is deterministic over the raw body",
-    signWebhookBody(body, "s3cret") === hex,
+    (await signWebhookBody(body, "s3cret")) === hex,
   );
 }
 

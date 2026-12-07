@@ -1,5 +1,4 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createHmac } from "node:crypto";
 import { sql, ensureBugReportsTable } from "~/db";
 /**
  * Server seam for the beta bug-report flow (owner directive 2026-08-23) —
@@ -34,6 +33,9 @@ import { sql, ensureBugReportsTable } from "~/db";
  * queue to mark the report sent (so flushBugReports stops retrying it).
  * A webhook FAILURE rethrows, so the report stays queued client-side and
  * mailto remains — nothing is ever lost to a webhook outage.
+ * The forwarder itself lives in bugAlert.ts and is imported DYNAMICALLY
+ * inside the handler below — the TanStack client build strips handler
+ * bodies, so the forwarder (and its env names) never reach the browser.
  */
 /** One bug report as sent by the client (shape mirrors engine BugReport). */
 export interface BugReportInput {
@@ -70,93 +72,6 @@ const optionalNum = (v: unknown): number | null => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.trunc(n) : null;
 };
-
-// ── Webhook forwarder internals (SERVER ONLY — never client-bundled) ──
-
-/** The endpoint rejects every other event value (verified live 2026-12-06). */
-export const WEBHOOK_EVENT = "team.message";
-
-/** Env vars read at call time, server-side only. Never printed, never
- *  returned — the URL embeds a hook id and must stay out of the repo. */
-const webhookUrl = (): string => process.env.BUG_REPORT_WEBHOOK_URL ?? "";
-const webhookSecret = (): string => process.env.CALL_AGENT_SECRET ?? "";
-
-/** Report ids already delivered to the webhook this process lifetime — a
- *  delivered report is never re-alerted (client retries, double submits and
- *  lost-ack replays all land here and are quietly acknowledged). */
-const webhookDelivered = new Set<string>();
-
-/**
- * Compact `Key: value` alert text for one report — multi-line OK (the
- * endpoint accepts it; verified live 2026-12-06). Severity/User-Agent are
- * not captured anywhere in the pipeline, so only real fields appear.
- * Pure; the test suite shares it.
- */
-export function buildBugAlertMessage(report: BugReportInput): string {
-  const lines: Array<string | null> = [
-    `Title: [Eloqui bug] ${report.screen || report.route}`,
-    `Route: ${report.route}`,
-    `Language: ${report.language}`,
-    report.screen ? `Screen: ${report.screen}` : null,
-    report.lessonNumber != null ? `Lesson: ${report.lessonNumber}` : null,
-    report.lessonNumber == null && report.lessonId != null
-      ? `Lesson id: ${report.lessonId}`
-      : null,
-    report.phase ? `Phase: ${report.phase}` : null,
-    report.exerciseId ? `Exercise: ${report.exerciseId}` : null,
-    report.description ? `Description: ${report.description}` : null,
-    `Submitted: ${report.createdAt}`,
-    `Report id: ${report.id}`,
-  ];
-  return lines
-    .filter((l): l is string => l !== null)
-    .join("\n");
-}
-
-/** The exact raw body posted to the webhook: single `message` payload. */
-export function buildWebhookBody(report: BugReportInput): string {
-  return JSON.stringify({
-    event: WEBHOOK_EVENT,
-    payload: { message: buildBugAlertMessage(report) },
-  });
-}
-
-/** HMAC-SHA256 over the exact raw body, hex, keyed with the same secret the
- *  Bearer header uses (owner-verified contract, 2026-12-06). */
-export function signWebhookBody(body: string, secret: string): string {
-  return createHmac("sha256", secret).update(body, "utf8").digest("hex");
-}
-
-/**
- * One webhook delivery attempt. Throws when unconfigured (so the caller
- * leaves the report queued — no false "delivered") or on any non-2xx /
- * network failure. On success the caller records the id as delivered.
- */
-export async function forwardBugToWebhook(report: BugReportInput): Promise<void> {
-  const url = webhookUrl();
-  const secret = webhookSecret();
-  if (!url || !secret) {
-    // No-op cleanly when absent: behave exactly as before the forwarder
-    // (DB error propagates; client keeps the queue + mailto fallback).
-    throw new Error("bug-report webhook not configured");
-  }
-  const body = buildWebhookBody(report);
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${secret}`,
-      "X-Webhook-Signature": `sha256=${signWebhookBody(body, secret)}`,
-    },
-    body,
-    // A hanging endpoint must not hang the student's submit RPC.
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) {
-    // Status only — never echo the URL, headers or response body.
-    throw new Error(`webhook POST failed with status ${res.status}`);
-  }
-}
 
 export const submitBugReport = createServerFn()
   .validator((data: unknown): BugReportInput => {
@@ -200,14 +115,16 @@ export const submitBugReport = createServerFn()
       return { success: true, delivery: "database" as const };
     } catch (dbError) {
       // DB unreachable (upstream outage since 2026-10-28) → alert the team
-      // webhook instead. An id already delivered is acknowledged WITHOUT
-      // re-alerting, and the ack marks the report sent client-side.
-      if (webhookDelivered.has(data.id)) {
+      // webhook instead (bugAlert.ts — dynamically imported so it never
+      // enters the client bundle). An id already delivered is acknowledged
+      // WITHOUT re-alerting, and the ack marks the report sent client-side.
+      const bugAlert = await import("~/server/bugAlert");
+      if (bugAlert.alreadyDelivered(data.id)) {
         return { success: true, delivery: "webhook-deduped" as const };
       }
       try {
-        await forwardBugToWebhook(data);
-        webhookDelivered.add(data.id);
+        await bugAlert.forwardBugToWebhook(data);
+        bugAlert.markDelivered(data.id);
         return { success: true, delivery: "webhook" as const };
       } catch (hookError) {
         // Webhook failure must NOT lose the report: rethrow so the client
