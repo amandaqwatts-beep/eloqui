@@ -10,7 +10,7 @@
  * the client bundle. Verified by grep over dist/client after build.
  *
  * Contract (verified live by the owner 2026-12-06):
- *   POST $BUG_REPORT_WEBHOOK_URL
+ *   POST $CALL_AGENT_WEBHOOK_URL
  *   Authorization: Bearer $CALL_AGENT_SECRET
  *   X-Webhook-Signature: sha256=<hex>   ← HMAC-SHA256 over the exact raw
  *                                          body, keyed with the same secret
@@ -31,8 +31,11 @@ import type { BugReportInput } from "~/server/bugReport";
 export const WEBHOOK_EVENT = "team.message";
 
 /** Env vars read at call time, server-side only. Never printed, never
- *  returned — the URL embeds a hook id and must stay out of the repo. */
-const webhookUrl = (): string => process.env.BUG_REPORT_WEBHOOK_URL ?? "";
+ *  returned — the URL embeds a hook id and must stay out of the repo.
+ *  Owner saved the endpoint as CALL_AGENT_WEBHOOK_URL (2026-12-07); the
+ *  BUG_REPORT_WEBHOOK_URL name stays as a legacy fallback. */
+const webhookUrl = (): string =>
+  process.env.CALL_AGENT_WEBHOOK_URL ?? process.env.BUG_REPORT_WEBHOOK_URL ?? "";
 const webhookSecret = (): string => process.env.CALL_AGENT_SECRET ?? "";
 
 /** Report ids already delivered to the webhook this process lifetime — a

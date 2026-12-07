@@ -22,7 +22,7 @@ import { sql, ensureBugReportsTable } from "~/db";
  * While the database host is unreachable (upstream outage since 2026-10-28),
  * nothing a student files leaves the device except via mailto. The DB write
  * path is therefore wrapped: on DB failure each report is POSTed to the team
- * webhook ($BUG_REPORT_WEBHOOK_URL) as {"event":"team.message",
+ * webhook ($CALL_AGENT_WEBHOOK_URL) as {"event":"team.message",
  * "payload":{"message":<compact Key: value report>}}, authenticated with
  * `Authorization: Bearer $CALL_AGENT_SECRET` and signed with
  * `X-Webhook-Signature: sha256=<hex>` (HMAC-SHA256 over the exact raw body,
