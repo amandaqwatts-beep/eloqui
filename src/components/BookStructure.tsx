@@ -732,8 +732,11 @@ function UnitReviewPanel({
  * Books-2/3 capture-section kind. No chapter layer: the panel IS the
  * section. Honest capture status (Minimalist Scholarly, rev 72 — never a
  * blanket label, never invented content):
- *   captured         → session launcher ("Begin the exercises →") + the
- *                      section's printed vocabulary (model-carried).
+ *   captured         → session launcher ("Begin the story →" for story
+ *                      sections — contentRef.kind "story" — else "Begin
+ *                      the exercises →") + the section's printed
+ *                      vocabulary when the data carries it (stories carry
+ *                      none; their glosses live in the verbatim footnotes).
  *   awaiting-capture → the honest empty line; the capture pipeline fills
  *                      sections in book order.
  * A scoreless completion line ("✓ worked") shows where the student stands
@@ -754,12 +757,17 @@ function CaptureSectionPanel({
       ? section.contentRef
       : null;
   const vocab = contentRef?.vocab ?? [];
+  // Menu honesty (story-reader brief §4): a captured story opens the reader,
+  // not the exercise runner — the copy and CTA say so.
+  const isStory = contentRef?.kind === "story";
   return (
     <div className="space-y-3">
       <p className="text-xs leading-relaxed text-gray-500">
         {contentRef?.folio != null ? `p. ${contentRef.folio} · ` : ""}
         {captured
-          ? "The book's own exercises for this section, captured as printed — ready to run."
+          ? isStory
+            ? "The book's own story, captured as printed — open it to read."
+            : "The book's own exercises for this section, captured as printed — ready to run."
           : "Awaiting capture — the capture pipeline fills the book in book order."}
       </p>
       {captured && (
@@ -768,7 +776,13 @@ function CaptureSectionPanel({
           onClick={onOpen}
           className="w-full rounded-xl bg-burgundy-700 py-2.5 text-sm font-semibold text-cream-50 shadow transition hover:bg-burgundy-800"
         >
-          {completed ? "Run it again →" : "Begin the exercises →"}
+          {completed
+            ? isStory
+              ? "Read it again →"
+              : "Run it again →"
+            : isStory
+              ? "Begin the story →"
+              : "Begin the exercises →"}
         </button>
       )}
       {completed && (

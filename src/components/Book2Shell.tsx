@@ -19,6 +19,10 @@
  *      the ONE BugReportDialog, with the 🪲 affordance wired on every Book-2
  *      surface (menu, opener, drill phases, complete) — closing QA's
  *      "Book-II exercise runner has no report affordance" gap.
+ *   4. It owns the story branch (story-reader, Path 1): a section captured
+ *      in LATIN2_SECTION_STORIES opens the StoryReader (folio pages, no
+ *      phases, no scores) instead of the four-phase loop; reading to the
+ *      story's last folio records the scoreless completion.
  *
  * Owner directive (plan rev 74): TWO READING PATHS — kept, as a banner card
  * inside the uniform menu (survey: the path selector stops being a page).
@@ -50,6 +54,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LanguageShelf } from "~/data/shelves";
 import { LATIN2_PATHS } from "~/data/latin2";
+import { LATIN2_SECTION_STORIES, type Latin2Story } from "~/data/latin2Stories";
 import { GRAMMAR_INDEX } from "~/data/grammarIndex";
 import { useSettings } from "~/engine/settings";
 import type { BugContext, FourPhaseRun } from "~/engine/types";
@@ -80,6 +85,7 @@ import {
   type BookStructureModel,
 } from "~/lib/bookStructureModel";
 import LessonMenu from "~/screens/LessonMenu";
+import StoryReader from "~/screens/StoryReader";
 import BugReportDialog from "~/components/BugReportDialog";
 import GrammarDrawer from "~/components/GrammarDrawer";
 import Book2SectionSession from "~/components/Book2SectionSession";
@@ -92,16 +98,21 @@ interface Book2ShellProps {
   deepLinkSection?: string;
 }
 
-/** One open section: its four-phase run (taught → memorized → quizzed →
- *  incorporated) — the same state machine Book 1 runs (engine/fourPhase),
- *  owned by the shell; the session screens are presentational. */
-interface Book2Session {
-  sectionId: string;
-  run: FourPhaseRun;
-  /** incorporated passed → the quiet close (the completion is recorded once,
-   *  at the transition). */
-  complete: boolean;
-}
+/** One open section, discriminated by kind (story-reader brief §2):
+ *  - "lesson" — a captured Part-IV section's four-phase run (taught →
+ *    memorized → quizzed → incorporated), the same state machine Book 1
+ *    runs (engine/fourPhase), owned by the shell; the session screens are
+ *    presentational. `complete` = incorporated passed, completion recorded.
+ *  - "story" — a captured Path-1 story open in the reader (screens/
+ *    StoryReader): folio pages, no phases, no scores. */
+type Book2Session =
+  | {
+      kind: "lesson";
+      sectionId: string;
+      run: FourPhaseRun;
+      complete: boolean;
+    }
+  | { kind: "story"; sectionId: string; story: Latin2Story };
 
 /** A fresh section run: opens at the taught phase (the opener presents the
  *  section's vocab universe), seeded per section + UTC date so each session's
@@ -176,12 +187,29 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
   );
 
   const openSection = useCallback((sectionId: string) => {
+    // Story branch (Path 1, story-reader brief §1) — BEFORE the Part-IV
+    // exercise gate: stories have no composed Lesson (no Henle lesson
+    // number), so the lesson gate would silently drop the click. A section
+    // present in LATIN2_SECTION_STORIES is a captured story → the reader.
+    const story = LATIN2_SECTION_STORIES[sectionId];
+    if (story) {
+      // Resume seam — recorded on OPEN (reading it through is not required).
+      saveBook2LastSection(sectionId);
+      setProgress(loadBook2Progress());
+      setSession({ kind: "story", sectionId, story });
+      return;
+    }
     // Only genuinely captured, content-bearing sections may open.
     if (!buildLatin2SectionLesson(sectionId)) return;
     // Resume seam — recorded on OPEN (running it is not required to resume).
     saveBook2LastSection(sectionId);
     setProgress(loadBook2Progress());
-    setSession({ sectionId, run: freshSectionRun(sectionId), complete: false });
+    setSession({
+      kind: "lesson",
+      sectionId,
+      run: freshSectionRun(sectionId),
+      complete: false,
+    });
   }, []);
   // The model's launcher reads through a ref so the memo below never churns.
   const openSectionRef = useRef(openSection);
@@ -198,10 +226,13 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
   }, []);
 
   // taught → memorized: the opener's Begin completes the taught phase (the
-  // same PHASE_TEACH_COMPLETE transition Book 1's route fires).
+  // same PHASE_TEACH_COMPLETE transition Book 1's route fires). Story
+  // sessions run no phases — the guard keeps them out.
   const handleBeginTaught = useCallback(() => {
     setSession((prev) =>
-      prev ? { ...prev, run: completeTaughtPhase(prev.run) } : prev,
+      prev && prev.kind === "lesson"
+        ? { ...prev, run: completeTaughtPhase(prev.run) }
+        : prev,
     );
   }, []);
 
@@ -216,7 +247,7 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
       passingConcepts?: string[],
     ) => {
       setSession((prev) => {
-        if (!prev || prev.complete) return prev;
+        if (!prev || prev.kind !== "lesson" || prev.complete) return prev;
         const result = applyPhaseAttempt(prev.run, correct, {
           reTeachStepIndex: reTeachStepIndex ?? null,
           passingConcepts,
@@ -235,10 +266,18 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
   // Run it again — a fresh run from the taught phase (fresh generation seed).
   const handleRestartRun = useCallback(() => {
     setSession((prev) =>
-      prev
+      prev && prev.kind === "lesson"
         ? { ...prev, run: freshSectionRun(prev.sectionId), complete: false }
         : prev,
     );
+  }, []);
+
+  // Story completion (brief §5): reading to the story's last folio records
+  // the section's scoreless completion — the reader's "✓ worked" line stays
+  // honest. Idempotent upsert; fires once per reader mount.
+  const recordStoryCompletion = useCallback((sectionId: string) => {
+    saveBook2SectionCompletion(sectionId);
+    setProgress(loadBook2Progress());
   }, []);
 
   // ── Section deep links (?book=2&section=…) ──────────────────────────────
@@ -250,7 +289,12 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
     if (deepLinkRef.current) return;
     deepLinkRef.current = true;
     if (!deepLinkSection) return;
-    if (buildLatin2SectionLesson(deepLinkSection)) {
+    // Stories branch FIRST (story-reader brief §1 — the same branch the
+    // launcher takes); a story deep link used to be stripped to ?book=2.
+    if (
+      LATIN2_SECTION_STORIES[deepLinkSection] ||
+      buildLatin2SectionLesson(deepLinkSection)
+    ) {
       openSectionRef.current(deepLinkSection);
     } else {
       try {
@@ -287,10 +331,17 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
   );
 
   // ── Resume (QA-3 pattern) ────────────────────────────────────────────────
+  // Stories resume too (story-reader brief §2): the last-opened section may
+  // be a story, whose title lives on the capture (no composed Lesson).
+  const lastSectionId = progress.lastSectionId;
   const resumeLesson =
-    progress.lastSectionId != null
-      ? buildLatin2SectionLesson(progress.lastSectionId)
+    lastSectionId != null
+      ? buildLatin2SectionLesson(lastSectionId)
       : null;
+  const resumeTitle =
+    (lastSectionId ? LATIN2_SECTION_STORIES[lastSectionId]?.title : undefined) ??
+    resumeLesson?.title ??
+    null;
 
   // ── The two reading paths as a banner card (owner directive, rev 74/75) ──
   const pathCards = (
@@ -367,6 +418,32 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
 
   // ── An open section replaces the book page until the student backs out ──
   if (session) {
+    // Story sessions (Path 1): the reader replaces the book page — no
+    // phases, no scores; reaching the last folio records the scoreless
+    // completion. The grammar drawer does NOT host here: the apparatus's
+    // § numbers are the book's printed citations, never remapped to the
+    // Grammar index's numbering (latin2Stories.ts capture directive).
+    if (session.kind === "story") {
+      const ctx = latin2SectionContext(session.sectionId);
+      return (
+        <>
+          <StoryReader
+            story={session.story}
+            partTitle={ctx?.part.title ?? "Part II"}
+            onReachEnd={() => recordStoryCompletion(session.sectionId)}
+            onExit={exitSession}
+            onReportBug={() => openBugReport({ screen: "book2-story" })}
+          />
+          {bugContext && (
+            <BugReportDialog
+              context={bugContext}
+              language={"latin"}
+              onBack={() => setBugContext(null)}
+            />
+          )}
+        </>
+      );
+    }
     const ctx = latin2SectionContext(session.sectionId);
     const lesson = buildLatin2SectionLesson(session.sectionId);
     const lessonNumber = latin2SectionLessonNumber(session.sectionId);
@@ -455,10 +532,10 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
         structureModel={model}
         languageId="latin"
         menuCards={pathCards}
-        resumeLesson={resumeLesson ? { title: resumeLesson.title } : null}
+        resumeLesson={resumeTitle ? { title: resumeTitle } : null}
         onResumeLesson={
-          resumeLesson && progress.lastSectionId
-            ? () => openSection(progress.lastSectionId as string)
+          resumeTitle && lastSectionId
+            ? () => openSection(lastSectionId)
             : undefined
         }
         // A grammar topic's related lessons are Book 1 chapters — hand off to
