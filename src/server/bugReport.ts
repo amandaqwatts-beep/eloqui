@@ -16,6 +16,26 @@ import { sql, ensureBugReportsTable } from "~/db";
  * Deliberately NOT synced through user_state/diagnostics_events — bug reports
  * are app-level feedback (like the `feedback` table), not per-user learning
  * data, and the weekly review reads them all at once.
+ *
+ * ── Webhook forwarder (owner directive 2026-12-06, spec
+ * shared/research/bugreport-webhook-spec-2026-12-06.md) ──
+ * While the database host is unreachable (upstream outage since 2026-10-28),
+ * nothing a student files leaves the device except via mailto. The DB write
+ * path is therefore wrapped: on DB failure each report is POSTed to the team
+ * webhook ($CALL_AGENT_WEBHOOK_URL) as {"event":"team.message",
+ * "payload":{"message":<compact Key: value report>}}, authenticated with
+ * `Authorization: Bearer $CALL_AGENT_SECRET` and signed with
+ * `X-Webhook-Signature: sha256=<hex>` (HMAC-SHA256 over the exact raw body,
+ * keyed with the same secret). DB-first when the DB returns. Both vars are
+ * read server-side only, at call time, and are never logged or returned.
+ * Delivery state: a webhook-delivered id is remembered for the process
+ * lifetime so client retries never re-alert, and the ack tells the client
+ * queue to mark the report sent (so flushBugReports stops retrying it).
+ * A webhook FAILURE rethrows, so the report stays queued client-side and
+ * mailto remains — nothing is ever lost to a webhook outage.
+ * The forwarder itself lives in bugAlert.ts and is imported DYNAMICALLY
+ * inside the handler below — the TanStack client build strips handler
+ * bodies, so the forwarder (and its env names) never reach the browser.
  */
 /** One bug report as sent by the client (shape mirrors engine BugReport). */
 export interface BugReportInput {
@@ -52,6 +72,7 @@ const optionalNum = (v: unknown): number | null => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.trunc(n) : null;
 };
+
 export const submitBugReport = createServerFn()
   .validator((data: unknown): BugReportInput => {
     const d = data as Record<string, unknown>;
@@ -75,20 +96,47 @@ export const submitBugReport = createServerFn()
     };
   })
   .handler(async ({ data }) => {
-    await ensureBugReportsTable();
-    await sql()`
-      INSERT INTO bug_reports (
-        id, language, route, screen, lesson_id, lesson_number, phase,
-        exercise_id, description, created_at, attempts
-      ) VALUES (
-        ${data.id}, ${data.language}, ${data.route}, ${data.screen},
-        ${data.lessonId}, ${data.lessonNumber}, ${data.phase},
-        ${data.exerciseId}, ${data.description},
-        ${data.createdAt}::timestamptz, ${data.attempts}
-      )
-      ON CONFLICT (id) DO NOTHING
-    `;
-    return { success: true };
+    // DB-first: when the database answers, the report lands there and the
+    // client marks it sent. Nothing changes from the original path.
+    try {
+      await ensureBugReportsTable();
+      await sql()`
+        INSERT INTO bug_reports (
+          id, language, route, screen, lesson_id, lesson_number, phase,
+          exercise_id, description, created_at, attempts
+        ) VALUES (
+          ${data.id}, ${data.language}, ${data.route}, ${data.screen},
+          ${data.lessonId}, ${data.lessonNumber}, ${data.phase},
+          ${data.exerciseId}, ${data.description},
+          ${data.createdAt}::timestamptz, ${data.attempts}
+        )
+        ON CONFLICT (id) DO NOTHING
+      `;
+      return { success: true, delivery: "database" as const };
+    } catch (dbError) {
+      // DB unreachable (upstream outage since 2026-10-28) → alert the team
+      // webhook instead (bugAlert.ts — dynamically imported so it never
+      // enters the client bundle). An id already delivered is acknowledged
+      // WITHOUT re-alerting, and the ack marks the report sent client-side.
+      const bugAlert = await import("~/server/bugAlert");
+      if (bugAlert.alreadyDelivered(data.id)) {
+        return { success: true, delivery: "webhook-deduped" as const };
+      }
+      try {
+        await bugAlert.forwardBugToWebhook(data);
+        bugAlert.markDelivered(data.id);
+        return { success: true, delivery: "webhook" as const };
+      } catch (hookError) {
+        // Webhook failure must NOT lose the report: rethrow so the client
+        // keeps it queued (retry on the next mount) and mailto stays. The
+        // failure is logged status-only — no URL, no secret, ever.
+        console.error(
+          "[bugReport] webhook forward failed:",
+          hookError instanceof Error ? hookError.message.slice(0, 160) : hookError,
+        );
+        throw dbError;
+      }
+    }
   });
 /** The owner's weekly dump: every report, oldest first. */
 export const exportBugReports = createServerFn({ method: "GET" }).handler(
