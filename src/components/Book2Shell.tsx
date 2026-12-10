@@ -79,6 +79,7 @@ import {
   latin2SectionGrammarTopics,
   latin2SectionLessonId,
   latin2SectionLessonNumber,
+  resolveLatin2SectionId,
 } from "~/lib/latin2Sections";
 import {
   buildBook2StructureModel,
@@ -186,7 +187,12 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
     [],
   );
 
-  const openSection = useCallback((sectionId: string) => {
+  const openSection = useCallback((rawSectionId: string) => {
+    // Resolve the id first: exact ids pass through; a story's natural short
+    // form ("part2-story-1") expands to its full capture id (QA pass-9: the
+    // deep-link strip). Unknown ids resolve to null → no session, menu as is.
+    const sectionId = resolveLatin2SectionId(rawSectionId);
+    if (!sectionId) return;
     // Story branch (Path 1, story-reader brief §1) — BEFORE the Part-IV
     // exercise gate: stories have no composed Lesson (no Henle lesson
     // number), so the lesson gate would silently drop the click. A section
@@ -289,13 +295,12 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
     if (deepLinkRef.current) return;
     deepLinkRef.current = true;
     if (!deepLinkSection) return;
-    // Stories branch FIRST (story-reader brief §1 — the same branch the
-    // launcher takes); a story deep link used to be stripped to ?book=2.
-    if (
-      LATIN2_SECTION_STORIES[deepLinkSection] ||
-      buildLatin2SectionLesson(deepLinkSection)
-    ) {
-      openSectionRef.current(deepLinkSection);
+    // Resolve first (exact or story short form — QA pass-9: the truncated
+    // "part2-story-1" URL must open story 1, not strip). Unknown ids strip
+    // to ?book=2 so the menu renders clean (Book-1's ?lesson=N pattern).
+    const resolved = resolveLatin2SectionId(deepLinkSection);
+    if (resolved) {
+      openSectionRef.current(resolved);
     } else {
       try {
         window.history.replaceState(null, "", `${window.location.pathname}?book=2`);
