@@ -289,8 +289,28 @@ export default function PhaseDrillScreen({
               )}
             </div>
           ) : (
-            <div className="paper-page p-8 text-center text-gray-500">
-              Nothing to drill yet for this lesson.
+            // Empty-deck branch (QA pass-9 finding #2): a phase whose deck is
+            // legitimately empty (e.g. lesson 1's incorporated universe emits
+            // no compound passages) must never be a control-less dead-end —
+            // it carries the same Exit + 🪲 affordances as the drill cards.
+            <div className="paper-page p-8 text-center">
+              <p className="text-gray-500">Nothing to drill yet for this lesson.</p>
+              <button
+                type="button"
+                onClick={onQuit}
+                className="mt-4 block w-full py-2 text-center text-sm font-semibold text-wood-800 transition hover:text-burgundy-700"
+              >
+                Exit to Lessons
+              </button>
+              {onReportBug && (
+                <button
+                  type="button"
+                  onClick={onReportBug}
+                  className="block w-full py-1 text-center text-sm font-semibold text-wood-800 transition hover:text-burgundy-700"
+                >
+                  🪲 Report a problem
+                </button>
+              )}
             </div>
           )}
         </div>

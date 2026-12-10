@@ -30,6 +30,7 @@ import {
   latin2SectionGrammarTopics,
   latin2SectionLessonId,
   latin2SectionLessonNumber,
+  resolveLatin2SectionId,
 } from "./latin2Sections";
 import {
   BOOK2_PROGRESS_KEY,
@@ -191,6 +192,38 @@ test("section completion is a no-op without storage and survives hostile data", 
   const loaded = loadBook2Progress(store);
   eq(loaded.path, "caesar");
   eq(loaded.completedSectionIds, ["ok", "part4-l04-pres-subj"]);
+});
+
+test("story short form resolves to exactly its own story (QA pass-9 deep-link strip)", () => {
+  // The truncated form QA exercised opens story 1, not nothing.
+  eq(resolveLatin2SectionId("part2-story-1"), "part2-story-1-helvetii");
+  // Every story's short form resolves to ITSELF — never a neighbor (the
+  // trailing dash keeps 1/10/11 distinct).
+  const stories = LATIN2_STRUCTURE
+    .flatMap((part) => part.sections)
+    .filter((s) => s.id.startsWith("part2-story-"));
+  for (const s of stories) {
+    const short = s.id.replace(/-[a-z-]+$/, "");
+    eq(short.startsWith("part2-story-"), true, `short form of ${s.id}`);
+    eq(
+      resolveLatin2SectionId(short),
+      s.id,
+      `short form ${short} of ${s.id}`,
+    );
+  }
+  // Exact ids pass through unchanged (story + exercise sections).
+  eq(resolveLatin2SectionId("part2-story-1-helvetii"), "part2-story-1-helvetii");
+  eq(
+    resolveLatin2SectionId("part4-l01-nouns-sum"),
+    "part4-l01-nouns-sum",
+  );
+  // 10 and 11 are exact ids in their own right.
+  eq(resolveLatin2SectionId("part2-story-10"), "part2-story-10-civil-war");
+  eq(resolveLatin2SectionId("part2-story-11"), "part2-story-11-morte-caesaris");
+  // Unknown ids strip honestly.
+  eq(resolveLatin2SectionId("part2-story-12"), null);
+  eq(resolveLatin2SectionId("not-a-section"), null);
+  eq(resolveLatin2SectionId("part3-tail"), null);
 });
 
 if (failed > 0) {

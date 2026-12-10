@@ -25,6 +25,7 @@ import {
   LATIN2_SECTION_GRAMMAR_REFS,
   LATIN2_STRUCTURE,
 } from "~/data/latin2";
+import { LATIN2_SECTION_STORIES } from "~/data/latin2Stories";
 import type { Lesson } from "~/data/latinLessons";
 import { GRAMMAR_INDEX, type GrammarTopic } from "~/data/grammarIndex";
 
@@ -115,4 +116,26 @@ export function latin2SectionGrammarTopics(
     if (topic) topics.push(topic);
   }
   return topics;
+}
+
+/**
+ * Resolve a section id (or its story short form) to the canonical capture id.
+ *
+ * The capture data keys the Path-1 stories by their full ids
+ * ("part2-story-1-helvetii" — the suffix names the story's place in the
+ * book), while the book's own numbering and every natural shorthand
+ * ("part2-story-1") name the same section. An exact id (story or Part-IV
+ * exercise section) resolves unchanged; a short form matching EXACTLY ONE
+ * story id expands to it ("part2-story-1" → "part2-story-1-helvetii";
+ * "part2-story-10" stays exact — the trailing dash keeps 1/10/11 distinct);
+ * anything unknown returns null so callers strip it honestly.
+ */
+export function resolveLatin2SectionId(raw: string): string | null {
+  if (LATIN2_SECTION_STORIES[raw]) return raw;
+  if (buildLatin2SectionLesson(raw)) return raw;
+  const prefix = `${raw}-`;
+  const matches = Object.keys(LATIN2_SECTION_STORIES).filter((id) =>
+    id.startsWith(prefix),
+  );
+  return matches.length === 1 ? matches[0] : null;
 }
