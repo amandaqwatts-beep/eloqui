@@ -333,6 +333,22 @@ function stripMacrons(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 
+/**
+ * OWNER BUG 2026-12-07 — "the a Roman": the English templates glue "the"
+ * onto every noun slot, but a captured gloss may ALREADY carry its own
+ * article (Rōmānus = "a Roman", Kalendae = "the Calends"), producing
+ * "the a Roman" / "the the Calends" in the displayed answer and the E→L
+ * prompt. Wherever a filled gloss is assembled, the template's article
+ * collapses into the gloss's own ("the a Roman" → "a Roman") — the captured
+ * entry's article wins. Deterministic, pure string surgery.
+ */
+export function dedupeArticles(s: string): string {
+  return s
+    .replace(/(^|[\s.])the\s+(a|an|the)\b/gi, "$1$2")
+    .replace(/(^|[\s.])a\s+(the)\b/gi, "$1$2")
+    .replace(/(^|[\s.])an\s+(the)\b/gi, "$1$2");
+}
+
 /** Acceptable-answer variants for a translation answer (copy of the
  *  answerVariants idea in fallbackGenerator.ts — module-private, do NOT
  *  import it, risk 9): the answer itself, plus article-less (English) or
@@ -446,13 +462,15 @@ export function generateTranslationExercises(opts: {
       continue;
     }
     const latin = frame.latinTemplate.replace(/\{(\w+)\}/g, (_, role: string) => filled.latins[role] ?? "");
-    const gloss = frame.englishTemplate.replace(/\{(\w+)\}/g, (_, role: string) => filled.glosses[role] ?? "");
     const key = normalizeAnswer(latin);
     if (emitted.has(key)) continue; // no duplicate sentences in one generation
     emitted.add(key);
 
     const itemDirection = directionFor(direction, out.length, difficulty);
     const lemmas = filled.fillers.map((f) => normalizeAnswer(f.latin));
+    const gloss = dedupeArticles(
+      frame.englishTemplate.replace(/\{(\w+)\}/g, (_, role: string) => filled.glosses[role] ?? ""),
+    );
     const answer = itemDirection === "latin-to-english" ? gloss : latin;
     const prompt =
       itemDirection === "latin-to-english"
@@ -562,7 +580,7 @@ export function generateCompoundExercises(opts: {
 
     const connector = cf.bridge ? ` ${cf.bridge} ` : ". ";
     const latin = latinParts.join(connector) + ".";
-    const gloss = glossParts.join(". ");
+    const gloss = dedupeArticles(glossParts.join(". "));
     const key = normalizeAnswer(latin);
     if (emitted.has(key)) continue; // no duplicate passages in one generation
     emitted.add(key);

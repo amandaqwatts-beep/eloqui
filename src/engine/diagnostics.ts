@@ -24,6 +24,7 @@ import {
   normalizeAnswer,
   checkFillInBlank,
   checkMultipleChoice,
+  isEnglishAnswerPrompt,
 } from "~/engine/answers";
 import { recordAccuracy, recordAttempt } from "~/engine/storage";
 import {
@@ -186,7 +187,7 @@ export function classifyMistake(opts: {
 
   // 1. Not a mistake: normalized equality, acceptable answer, or correct MC option.
   if (nWrong === nExpected) return null;
-  if (exercise.type === "fill-in-blank" && checkFillInBlank(wrong, expected, exercise.acceptableAnswers ?? [])) return null;
+  if (exercise.type === "fill-in-blank" && checkFillInBlank(wrong, expected, exercise.acceptableAnswers ?? [], { isEnglish: isEnglishAnswerPrompt(exercise.prompt) })) return null;
   if (exercise.type === "multiple-choice") {
     const wrongIdx = exercise.options.indexOf(wrong);
     if (wrongIdx !== -1 && checkMultipleChoice(wrongIdx, exercise.correctIndex)) return null;

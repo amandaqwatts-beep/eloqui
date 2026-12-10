@@ -5,6 +5,10 @@ import type {
   GradeCheckerInput,
   GradedAnswer,
 } from "~/engine/answerGrades";
+import {
+  checkFillInBlank,
+  isEnglishAnswerPrompt,
+} from "~/engine/answers";
 import GradedFeedback from "~/components/GradedFeedback";
 
 interface Props {
@@ -41,23 +45,14 @@ export default function FillInBlank({ exercise, onComplete, onResult, graded }: 
     setGrade(null);
   }, [exercise]);
 
-  const normalize = (s: string) =>
-    s
-      .trim()
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "");
-
-  const checkAnswer = (input: string): boolean => {
-    const normalized = normalize(input);
-    if (normalized === normalize(exercise.answer)) return true;
-    if (exercise.acceptableAnswers) {
-      return exercise.acceptableAnswers.some(
-        (a) => normalize(a) === normalized,
-      );
-    }
-    return false;
-  };
+  // Legacy two-way check (graded absent): the shared answers.ts seam — the
+  // exact/captured-alternate match, plus the 2026-12-07 owner fixes so EVERY
+  // grading path grades alike: article normalization for English answers and
+  // free copular word order for Latin ones (answers.ts owns the rules).
+  const checkAnswer = (input: string): boolean =>
+    checkFillInBlank(input, exercise.answer, exercise.acceptableAnswers ?? [], {
+      isEnglish: isEnglishAnswerPrompt(exercise.prompt),
+    });
 
   const isCorrect = checkAnswer(value);
 
