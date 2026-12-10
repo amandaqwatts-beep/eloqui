@@ -49,7 +49,12 @@
  */
 
 import type { GeneratedExercise } from "~/engine/fallbackGenerator";
-import { normalizeAnswer } from "~/engine/answers";
+import {
+  isCopularPermutation,
+  isEnglishAnswerPrompt,
+  normalizeAnswer,
+  stripEnglishArticles,
+} from "~/engine/answers";
 import type { Lesson } from "~/data/latinLessons";
 import type { GrammarTopic } from "~/data/grammarIndex";
 import { GRAMMAR_INDEX } from "~/data/grammarIndex";
@@ -130,21 +135,9 @@ function hasDiacritics(s: string): boolean {
   return /[\u0300-\u036f]/.test(s.normalize("NFD"));
 }
 
-/** English articles stripped — OWNER BUG 2026-11-28: typed translations must
- *  not turn on the presence or absence of "the"/"a"/"an", in EITHER direction
- *  (expected gloss vs student answer). Deterministic, both sides: a leading
- *  article (incl. the infinitive "to") is dropped, then every standalone
- *  article token anywhere in the phrase is dropped — in captured glosses
- *  articles never change the meaning ("son of the father" ≈ "son of father");
- *  possessives and every other word are untouched. */
-function stripEnglishArticles(s: string): string {
-  const bare = s.replace(/^(?:the|a|an|to)\s+/i, "").trim();
-  return bare
-    .split(/\s+/)
-    .filter((t) => !/^(?:the|a|an)$/i.test(t))
-    .join(" ");
-}
-
+/** English articles stripped — the shared answers.ts contract (owner bug
+ *  2026-11-28; answers.ts now owns the implementation so every grading path
+ *  strips identically). */
 function englishKey(s: string): string {
   return answerKey(stripEnglishArticles(s));
 }
@@ -201,9 +194,10 @@ function variantKeys(variant: string): string[] {
 
 /** The L→E direction of a generated exercise, read off its own prompt (the
  *  generators' fixed phrasings) — English-gloss acceptance applies only when
- *  the answer is an English gloss. */
+ *  the answer is an English gloss. The sniffer lives in answers.ts so the
+ *  legacy checker and the graded matcher agree byte for byte. */
 function isEnglishAnswer(ex: GeneratedExercise): boolean {
-  return /into English|English meaning|what does/i.test(ex.prompt);
+  return isEnglishAnswerPrompt(ex.prompt);
 }
 
 // ── Item keying (which captured item is this exercise about) ───────────────
@@ -930,13 +924,16 @@ function matchAnswer(
 
   if (ki === kc && ki.length > 0) {
     // Same key — but a macron-bearing canonical typed macron-less is only
-    // technically correct: pass it, show the macron. Likewise an English
+    // technically correct: pass it, show the macron. The note AFFIRMS the
+    // answer (owner bug 2026-12-07: "no one wants to be marked imperfect for
+    // not caring to write a macron") — the most-correct form below shows the
+    // macron'd spelling without any mark-down reading. Likewise an English
     // answer that matches only after article/infinitive stripping ("love"
     // for the canonical "to love") is technically correct, not canonical.
     if (hasDiacritics(canonical) && !hasDiacritics(given)) {
       return {
         tier: "accepted",
-        note: `Also correct — the macron matters: ${canonical}.`,
+        note: `Also correct — written without the macron: ${canonical}.`,
       };
     }
     if (isEnglishAnswer(ex) && answerKey(given) !== answerKey(canonical)) {
@@ -954,6 +951,21 @@ function matchAnswer(
   for (const a of acceptable) {
     const ka = isEnglishAnswer(ex) ? englishKey(a) : answerKey(a);
     if (ka === ki && ki.length > 0) return { tier: "accepted", note: null };
+  }
+
+  // Copular word order (owner bug 2026-12-07, Latin answers only): word order
+  // is free in copular sentences — one finite form of sum and both noun
+  // phrases nominative — so "silva est Maria" is as correct as the canonical
+  // "silva Maria est". A token permutation carrying exactly one finite copula
+  // passes as ACCEPTED with the most-correct form; case endings stay visible
+  // to the matcher (the token multisets must be byte-identical), so
+  // non-copular sentences never slip through. English answers are never
+  // permuted — there, order carries the subject.
+  if (!isEnglishAnswer(ex) && isCopularPermutation(given, canonical)) {
+    return {
+      tier: "accepted",
+      note: `Also correct — Latin word order is free in copular sentences: ${canonical}.`,
+    };
   }
 
   // Captured multi-meaning variants (owner bug 2026-11-28): the entry's

@@ -24,21 +24,132 @@ export function normalizeAnswer(s: string): string {
     .replace(/\p{M}/gu, "");
 }
 
+// ── Owner bug 2026-12-07: article normalization + copular word order ────────
+// OWNER-2/3/4 (live playtesting): typed translations were wrongly rejected for
+// (a) missing/extra English articles ("it requires use of 'the' in English"),
+// (b) free copular Latin word order ("accepts silva Maria est but not silva
+// est Maria"), and (c) a generated double article ("the a Roman"). The fixes
+// live HERE so every grading path shares them: answerGrades.ts (the four-phase
+// typed-card seam), the legacy FillInBlank checker, and diagnostics.
+
+/**
+ * English articles stripped — the answerGrades contract (owner bug 2026-11-28,
+ * now shared): typed translations must not turn on the presence or absence of
+ * "the"/"a"/"an", in EITHER direction (expected gloss vs student answer). A
+ * leading article (incl. the infinitive "to") is dropped, then every
+ * standalone article token anywhere in the phrase is dropped — in captured
+ * glosses articles never change the meaning ("son of the father" ≈ "son of
+ * father"); possessives and every other word are untouched.
+ */
+export function stripEnglishArticles(s: string): string {
+  const bare = s.replace(/^(?:the|a|an|to)\s+/i, "").trim();
+  return bare
+    .split(/\s+/)
+    .filter((t) => !/^(?:the|a|an)$/i.test(t))
+    .join(" ");
+}
+
+/** True when the exercise's prompt asks for an ENGLISH answer — the same
+ *  sniffer the graded matcher uses ("Translate into English", "English
+ *  meaning", "what does …"). Article stripping and the no-permutation rule
+ *  apply only to English answers; Latin answers keep their exact-form bar. */
+export function isEnglishAnswerPrompt(prompt: string): boolean {
+  return /into English|English meaning|what does/i.test(prompt ?? "");
+}
+
+/** Finite indicative forms of the copula sum/esse — normalized (macron-less,
+ *  lowercase). A sentence carrying exactly ONE of these is copular, and Latin
+ *  word order is free in copular sentences (both noun phrases nominative). */
+const COPULA_FORMS = new Set([
+  "sum", "es", "est", "sumus", "estis", "sunt",
+  "eram", "eras", "erat", "eramus", "eratis", "erant",
+  "ero", "eris", "erit", "erimus", "eritis", "erunt",
+  "fui", "fuisti", "fuit", "fuimus", "fuistis", "fuerunt", "fuere",
+]);
+
+/** Punctuation-insensitive, macron-insensitive tokens of one string, keeping
+ *  sentence boundaries: each sentence's tokens in order. */
+function copularSentences(s: string): string[][] {
+  return s
+    .split(/[.!?;]+/)
+    .map((sent) =>
+      normalizeAnswer(sent)
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean),
+    )
+    .filter((toks) => toks.length > 0);
+}
+
+function sameMultiset(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const sortedA = [...a].sort();
+  const sortedB = [...b].sort();
+  return sortedA.every((t, i) => t === sortedB[i]);
+}
+
+/**
+ * True when `input` is a token permutation of `answer` sentence-for-sentence
+ * AND every sentence carries exactly one finite copula form — Latin word
+ * order is free in copular sentences ("silva Maria est" ≡ "silva est Maria").
+ * Deterministic; the case endings stay visible (the token multisets must be
+ * byte-identical), so non-copular sentences never slip through: a permutation
+ * without a copula, a dropped or extra word, or a permutation ACROSS sentence
+ * boundaries all fail.
+ */
+export function isCopularPermutation(input: string, answer: string): boolean {
+  const inSentences = copularSentences(input);
+  const outSentences = copularSentences(answer);
+  if (inSentences.length === 0 || inSentences.length !== outSentences.length) {
+    return false;
+  }
+  for (let i = 0; i < inSentences.length; i++) {
+    const out = outSentences[i];
+    if (!sameMultiset(inSentences[i], out)) return false;
+    if (out.length < 2) return false;
+    const copulas = out.filter((t) => COPULA_FORMS.has(t)).length;
+    if (copulas !== 1) return false;
+  }
+  return true;
+}
+
 /**
  * True when the input matches the canonical answer or any acceptable
  * alternative, after normalization on both sides. Empty acceptableAnswers
  * is fine — only `answer` is then considered.
+ *
+ * opts.isEnglish (answerGrades parity): when the answer is an English gloss,
+ * articles never decide the verdict — both sides are compared with
+ * stripEnglishArticles. Latin answers (the default) keep their exact-form bar,
+ * but a token permutation of the canonical answer with exactly one finite
+ * copula is accepted (copular word order is free in Latin — English answers
+ * are never permuted: order carries the subject there).
  */
 export function checkFillInBlank(
   input: string,
   answer: string,
   acceptableAnswers: string[],
+  opts?: { isEnglish?: boolean },
 ): boolean {
   const normalized = normalizeAnswer(input);
-  return (
+  // Exact / captured-alternate match (macron-insensitive), unchanged.
+  if (
     normalizeAnswer(answer) === normalized ||
     acceptableAnswers.some((a) => normalizeAnswer(a) === normalized)
-  );
+  ) {
+    return true;
+  }
+  // English answers: articles never decide the verdict — both sides compared
+  // with the articles stripped ("the consul" ≡ "consul" ≡ "a consul").
+  if (opts?.isEnglish) {
+    const given = stripEnglishArticles(input);
+    return (
+      stripEnglishArticles(answer) === given ||
+      acceptableAnswers.some((a) => stripEnglishArticles(a) === given)
+    );
+  }
+  // Latin answers: copular word order is free — a token permutation of the
+  // canonical answer carrying exactly one finite copula passes.
+  return isCopularPermutation(input, answer);
 }
 
 /** True when the selected option index is the correct one. */

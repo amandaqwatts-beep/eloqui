@@ -910,6 +910,85 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   );
 }
 
+// ── OWNER BUGS 2026-12-07: copular word order + the macron-note wording ────
+{
+  // (1) OWNER-2: Latin copular word order — "silva est Maria" is as correct
+  // as the canonical "silva Maria est" (one finite copula, both NPs
+  // nominative). ACCEPTED with the most-correct form + helpful info.
+  const cop: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: the forest is Maria.",
+    answer: "silva Maria est.",
+    acceptableAnswers: ["silva maria est."],
+    vocabLatin: "silva",
+    sourceGloss: "the forest is Maria",
+  };
+  const g1 = check({ exercise: cop, given: "silva est Maria", kind: "typed" });
+  ok("bug 12-07: copular word-order variant accepted", g1.tier === "accepted" && g1.correct === true, g1);
+  ok("bug 12-07: copular acceptance shows the most-correct form", g1.mostCorrect === "silva Maria est.", g1.mostCorrect);
+  ok("bug 12-07: copular acceptance always carries helpful info", !!g1.helpfulInfo, g1.helpfulInfo);
+  const gp1 = check({ exercise: cop, given: "silva Maria est", kind: "typed" });
+  ok("bug 12-07: the canonical copular order stays perfect", gp1.tier === "perfect", gp1.tier);
+
+  // The permutation rule is macron-blind — a macron-less permuted answer of a
+  // macron-bearing canonical passes too.
+  const mac: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: life is a gift.",
+    answer: "vīta donum est.",
+    acceptableAnswers: ["vita donum est."],
+    vocabLatin: "vīta",
+  };
+  const g2 = check({ exercise: mac, given: "vita est donum", kind: "typed" });
+  ok("bug 12-07: macron-less permuted copular answer accepted", g2.tier === "accepted" && g2.correct === true, g2);
+  const g3 = check({ exercise: mac, given: "vita donum est", kind: "typed" });
+  ok("bug 12-07: macron-less exact answer accepted (not rejected)", g3.tier === "accepted" && g3.correct === true, g3);
+  // (2) OWNER-3: the verdict label — the macron note AFFIRMS the answer; it
+  // never reads as a mark-down ("the macron matters" is gone), and the
+  // most-correct form still shows the macron'd spelling.
+  ok(
+    "bug 12-07: the macron note affirms — 'Also correct — written without the macron'",
+    (g3.helpfulInfo ?? "").startsWith("Also correct — written without the macron") &&
+      !(g3.helpfulInfo ?? "").includes("macron matters"),
+    g3.helpfulInfo,
+  );
+  ok("bug 12-07: the macron note shows the macron'd most-correct form", (g3.helpfulInfo ?? "").includes("vīta donum est."), g3.helpfulInfo);
+
+  // Guards: a dropped word, a wrong ending, and a second copula are never
+  // rescued by the permutation rule.
+  const gw1 = check({ exercise: cop, given: "silva est", kind: "typed" });
+  ok("bug 12-07: a dropped word is still rejected", gw1.tier === "rejected", gw1.tier);
+  const gw2 = check({ exercise: cop, given: "silva est Mariae", kind: "typed" });
+  ok("bug 12-07: a wrong case ending is still rejected", gw2.tier === "rejected", gw2.tier);
+  const gw3 = check({ exercise: mac, given: "vita sunt donum", kind: "typed" });
+  ok("bug 12-07: a wrong copula form is still rejected", gw3.tier === "rejected", gw3.tier);
+
+  // English answers are NEVER permuted — there, order carries the subject.
+  const l2e: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: silva Maria est.",
+    answer: "the forest is Maria",
+    acceptableAnswers: ["forest is Maria"],
+    vocabLatin: "silva",
+  };
+  const gw4 = check({ exercise: l2e, given: "Maria is the forest", kind: "typed" });
+  ok("bug 12-07: an English permutation is still rejected", gw4.tier === "rejected", gw4.tier);
+  const ga1 = check({ exercise: l2e, given: "forest is Maria", kind: "typed" });
+  ok("bug 12-07: English article handling unchanged", ga1.tier === "accepted", ga1.tier);
+
+  // A compound passage permutes only WITHIN its sentences.
+  const compound: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: the sailor is a poet. The forest is the life.",
+    answer: "nauta poeta est. silva vita est.",
+    acceptableAnswers: ["nauta poeta est. silva vita est."],
+  };
+  const gc1 = check({ exercise: compound, given: "nauta est poeta. silva est vita.", kind: "typed" });
+  ok("bug 12-07: within-sentence copular permutation accepted across a passage", gc1.tier === "accepted", gc1.tier);
+  const gc2 = check({ exercise: compound, given: "silva vita est. nauta poeta est.", kind: "typed" });
+  ok("bug 12-07: a cross-sentence swap is still rejected", gc2.tier === "rejected", gc2.tier);
+}
+
 // ── Summary ───────────────────────────────────────────────────────────────
 console.log(`answerGrades.test: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
