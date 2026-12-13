@@ -74,17 +74,19 @@ function diagnosticReason(c: WorstArea, lesson: Lesson, rank: number, candidateC
   const kindWord = c.kind === "vocab" ? "word" : "concept";
   let reason = `${c.label} is your weakest ${kindWord} — ${c.accuracy}% this fortnight`;
   reason += mainMistakeClause(c);
-  reason += `. Review Lesson ${lesson.id}: ${lesson.title}.`;
+  // Owner bug 2026-12-10: internal lesson ids (e.g. 2010) never show — the
+  // title alone identifies the lesson.
+  reason += `. Review: ${lesson.title}.`;
   if (candidateCount > 1) reason += ` (#${rank} of your ${candidateCount} weakest)`;
   return reason;
 }
 
 function weakSpotReason(label: string, accuracy: number, lesson: Lesson): string {
-  return `${label} is below your comfort zone (${accuracy}%). Review Lesson ${lesson.id}.`;
+  return `${label} is below your comfort zone (${accuracy}%). Review: ${lesson.title}.`;
 }
 
 function rotationReason(lesson: Lesson): string {
-  return `Full review: Lesson ${lesson.id} — ${lesson.title}.`;
+  return `Full review: ${lesson.title}.`;
 }
 
 /**

@@ -120,6 +120,11 @@ export default function FillInBlank({ exercise, onComplete, onResult, graded }: 
               onKeyDown={handleKeyDown}
               placeholder="type your answer"
               autoFocus
+              // Owner bug 2026-12-10: spellcheck/autocorrect/autocapitalize
+              // mark and mangle typed Latin — all off.
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="none"
               className="min-w-[140px] rounded-lg border-2 border-burgundy-300 bg-white px-4 py-2.5 text-center text-burgundy-900 placeholder-gray-400 shadow-sm outline-none transition focus:border-burgundy-500 focus:ring-2 focus:ring-burgundy-200"
             />
           )}

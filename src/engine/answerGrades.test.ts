@@ -989,6 +989,63 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   ok("bug 12-07: a cross-sentence swap is still rejected", gc2.tier === "rejected", gc2.tier);
 }
 
+// ── Word-level captured-gloss pass (owner bug 2026-12-10) ──────────────────
+{
+  // The owner's lesson-46 card: via = "road" (lesson vocab) AND "way"
+  // (culture bundle cu26-q1, "via, viae (f.)" / "road, way").
+  const via: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: exercitus et via vicērunt.",
+    answer: "the army and the road conquered",
+    acceptableAnswers: ["army and road conquered"],
+    explanation: '"exercitus et via vicērunt" means "the army and the road conquered".',
+  };
+  // The translation generator stamps the filler lemmas (runtime field, read
+  // through the same cast the matcher uses).
+  (via as { lemmas?: string[] }).lemmas = ["exercitus", "via", "vicerunt"];
+  const g1 = check({ exercise: via, given: "the army and way conquered", kind: "typed" });
+  ok("bug 12-10: via gloss swap accepted", g1.tier === "accepted" && g1.correct === true, g1);
+  ok(
+    "bug 12-10: the note names the captured entry",
+    (g1.helpfulInfo ?? "").includes("way") && (g1.helpfulInfo ?? "").includes("via"),
+    g1.helpfulInfo,
+  );
+  ok("bug 12-10: most-correct form still shown", g1.mostCorrect === "the army and the road conquered", g1.mostCorrect);
+  const g2 = check({ exercise: via, given: "the army and the road conquered", kind: "typed" });
+  ok("bug 12-10: the canonical itself stays perfect", g2.tier === "perfect", g2.tier);
+
+  // Anchors: only the exercise's OWN stamped lemmas can explain a swap.
+  const g3 = check({ exercise: via, given: "the soldier and the road conquered", kind: "typed" });
+  ok("bug 12-10: an unstamped word is still rejected", g3.tier === "rejected", g3.tier);
+  // "fleet" is captured (classis, Book-2 vocab) but not stamped here, and
+  // "army" is not one of classis's meanings — the anchor holds.
+  const g4 = check({ exercise: via, given: "the fleet and the road conquered", kind: "typed" });
+  ok("bug 12-10: a captured-but-unstamped word is still rejected", g4.tier === "rejected", g4.tier);
+  // Word order carries the subject in English — never permuted.
+  const g5 = check({ exercise: via, given: "the way and the army conquered", kind: "typed" });
+  ok("bug 12-10: a word-order swap is still rejected", g5.tier === "rejected", g5.tier);
+  // An invented word is never accepted.
+  const g6 = check({ exercise: via, given: "the army and the path conquered", kind: "typed" });
+  ok("bug 12-10: an uncaptured word is still rejected", g6.tier === "rejected", g6.tier);
+
+  // The lesson-46 "impetus frūmentum videt" card — canonical, article-less,
+  // and nonsense all grade correctly.
+  const impetus: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: impetus frūmentum videt.",
+    answer: "the attack sees the grain",
+    acceptableAnswers: ["attack sees the grain"],
+    explanation: '"impetus frūmentum videt" means "the attack sees the grain".',
+  };
+  (impetus as { lemmas?: string[] }).lemmas = ["impetus", "frumentum", "videt"];
+  const i1 = check({ exercise: impetus, given: "the attack sees the grain", kind: "typed" });
+  ok("bug 12-10: impetus card canonical is perfect", i1.tier === "perfect", i1.tier);
+  const i2 = check({ exercise: impetus, given: "the attack sees grain", kind: "typed" });
+  ok("bug 12-10: impetus card article-less still passes", i2.correct === true, i2);
+  const i3 = check({ exercise: impetus, given: "the grain sees the attack", kind: "typed" });
+  ok("bug 12-10: impetus card English order still enforced", i3.tier === "rejected", i3.tier);
+}
+
 // ── Summary ───────────────────────────────────────────────────────────────
 console.log(`answerGrades.test: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -56,9 +56,10 @@ import {
   stripEnglishArticles,
 } from "~/engine/answers";
 import type { Lesson } from "~/data/latinLessons";
+import type { VocabularyItem } from "~/data/latinLessons";
 import type { GrammarTopic } from "~/data/grammarIndex";
 import { GRAMMAR_INDEX } from "~/data/grammarIndex";
-import { LATIN2_SECTION_GRAMMAR_REFS } from "~/data/latin2";
+import { LATIN2_SECTION_GRAMMAR_REFS, LATIN2_SECTION_VOCAB } from "~/data/latin2";
 import { CULTURE_TEACHING } from "~/data/cultureTeaching";
 import { hashString, mulberry32 } from "~/engine/seededRandom";
 import { utcDateStr } from "~/engine/dailyLesson";
@@ -190,6 +191,132 @@ function variantKeys(variant: string): string[] {
   const bare = englishKey(variant.replace(/\([^()]*\)/g, " "));
   if (bare.length > 0 && !keys.includes(bare)) keys.push(bare);
   return keys;
+}
+
+// ── Word-level captured-gloss acceptance (owner bug 2026-12-10) ─────────────
+// Lesson-46 live play: "exercitus et via vicērunt" typed as "the army and way
+// conquered" was REJECTED though "way" is one of the captured meanings of via
+// ("road, way"). The whole-string matcher cannot see word-level gloss swaps.
+// This pass accepts a typed English SENTENCE that differs from the canonical
+// only at word positions where the typed word AND the canonical word are BOTH
+// captured meanings of one of the exercise's own stamped Latin lemmas —
+// sourced ONLY from captured vocab data (the Book-1/Book-2 vocabulary arrays
+// and the culture bundles' captured headword/gloss example pairs, e.g.
+// "via, viae (f.)" / "road, way"), never invented. Deterministic and pure.
+
+interface CapturedEntry {
+  /** The captured latin headword, first spelling seen (for the note). */
+  display: string;
+  /** The captured english gloss strings. */
+  glosses: string[];
+}
+
+let GLOSS_MAP: Map<string, CapturedEntry> | null = null;
+
+/** A culture-bundle example pair that reads as a dictionary headword entry
+ *  ("via, viae (f.)" / "road, way"), not as a sentence: the latin carries no
+ *  trailing period and a single-word headword (first comma part, paren-
+ *  theticals stripped); the english carries no trailing period and ≤ 4
+ *  words. Everything else ("Rōma condita est." / "Rome was founded.") is
+ *  skipped — sentence pairs never enter the gloss map. */
+function headwordPair(latin: string, english: string): [string, string] | null {
+  const l = latin.replace(/\([^()]*\)/g, " ").trim();
+  if (!l || l.endsWith(".")) return null;
+  const head = l.split(",")[0].trim();
+  if (head.split(/\s+/).length !== 1) return null;
+  const g = english.replace(/\([^()]*\)/g, " ").trim();
+  if (!g || g.endsWith(".")) return null;
+  if (g.split(/\s+/).length > 4) return null;
+  return [head, english.replace(/\s+/g, " ").trim()];
+}
+
+/** The captured lemma → gloss map, built once from captured data only. */
+function capturedGlossMap(): Map<string, CapturedEntry> {
+  if (GLOSS_MAP) return GLOSS_MAP;
+  const map = new Map<string, CapturedEntry>();
+  const add = (v: VocabularyItem | null) => {
+    if (!v) return;
+    const latin = typeof v.latin === "string" ? v.latin.trim() : "";
+    const english = typeof v.english === "string" ? v.english.trim() : "";
+    if (!latin || !english) return;
+    const key = normKey(latin);
+    if (!key) return;
+    const entry = map.get(key);
+    if (entry) {
+      if (!entry.glosses.includes(english)) entry.glosses.push(english);
+    } else {
+      map.set(key, { display: latin, glosses: [english] });
+    }
+  };
+  for (const lesson of LATIN_LESSONS_VALUE) {
+    for (const v of lesson.vocabulary ?? []) add(v);
+  }
+  for (const items of Object.values(LATIN2_SECTION_VOCAB)) {
+    for (const v of items) add(v);
+  }
+  for (const bundle of Object.values(CULTURE_TEACHING)) {
+    for (const step of bundle.steps) {
+      const pair = headwordPair(step.exampleLatin ?? "", step.exampleEnglish ?? "");
+      if (pair) add({ latin: pair[0], english: pair[1] });
+    }
+  }
+  GLOSS_MAP = map;
+  return map;
+}
+
+/** Every captured english WORD a lemma's glosses carry — "road, way" →
+ *  {road, way}; "they conquered" → {they, conquered}; "I see" → {see} ("i"
+ *  too short). Articles never enter (stripped by englishKey). */
+function entryWordSet(glosses: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const g of glosses) {
+    for (const variant of glossVariants(g.replace(/[{}]/g, ""))) {
+      for (const t of englishKey(variant).split(" ")) {
+        if (t.length >= 2) out.add(t);
+      }
+    }
+  }
+  return out;
+}
+
+/** The article-free english tokens of one answer (the shared englishKey). */
+function sentenceTokens(s: string): string[] {
+  return englishKey(s).split(" ").filter((t) => t.length > 0);
+}
+
+/** The word-level pass: null (no verdict) unless EVERY differing word
+ *  position is explained by one of the exercise's stamped lemmas capturing
+ *  both the canonical and the typed word there — then the ACCEPTED note.
+ *  Bounded at 3 explained swaps; anything wider is not a gloss swap. */
+function capturedSentencePass(
+  given: string,
+  canonical: string,
+  ex: GeneratedExercise,
+): string | null {
+  const stamped = (ex as { lemmas?: unknown }).lemmas;
+  if (!Array.isArray(stamped) || stamped.length === 0) return null;
+  const map = capturedGlossMap();
+  const sets: { display: string; glosses: string[]; words: Set<string> }[] = [];
+  for (const l of stamped) {
+    if (typeof l !== "string") continue;
+    const e = map.get(normKey(l));
+    if (e) sets.push({ display: e.display, glosses: e.glosses, words: entryWordSet(e.glosses) });
+  }
+  if (sets.length === 0) return null;
+  const ct = sentenceTokens(canonical);
+  const gt = sentenceTokens(given);
+  if (ct.length !== gt.length || ct.length === 0) return null;
+  const swaps: string[] = [];
+  for (let i = 0; i < ct.length; i++) {
+    if (ct[i] === gt[i]) continue;
+    const hit = sets.find((s) => s.words.has(ct[i]) && s.words.has(gt[i]));
+    if (!hit) return null; // an unexplained difference — never this pass
+    swaps.push(
+      `"${gt[i]}" is one of the captured meanings of "${hit.display}": ${hit.glosses.join("; ")}`,
+    );
+  }
+  if (swaps.length === 0 || swaps.length > 3) return null;
+  return `Also correct — ${swaps.join("; ")}.`;
 }
 
 /** The L→E direction of a generated exercise, read off its own prompt (the
@@ -997,6 +1124,15 @@ function matchAnswer(
         tier: "accepted",
         note: `Also correct — the entry's full gloss is ${fullSet}.`,
       };
+    }
+
+    // Word-level captured-gloss pass (owner bug 2026-12-10): a typed sentence
+    // that swaps ONE captured meaning per word — "way" for "road" via = way/
+    // road — passes as ACCEPTED, anchored to the exercise's own stamped
+    // lemmas and the captured gloss map above. Never invented.
+    const wordNote = capturedSentencePass(given, canonical, ex);
+    if (wordNote) {
+      return { tier: "accepted", note: wordNote };
     }
   }
 
