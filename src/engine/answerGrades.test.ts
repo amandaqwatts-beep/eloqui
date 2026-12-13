@@ -23,7 +23,7 @@
  * 7-error baseline. Run with:
  *   bun src/engine/answerGrades.test.ts
  */
-import { buildGradeChecker, type GradeContext } from "~/engine/answerGrades";
+import { buildGradeChecker, type GradeContext, type GradeKind } from "~/engine/answerGrades";
 import {
   FOOTNOTE_TRIVIA,
   GENERAL_CULTURE_TRIVIA,
@@ -32,6 +32,7 @@ import {
   latin2SectionPrefix,
   latin2SectionGrammarTopics,
 } from "~/engine/answerGrades";
+import { isEnglishAnswerPrompt } from "~/engine/answers";
 import type { GeneratedExercise } from "~/engine/fallbackGenerator";
 import latinLessons, { type Lesson } from "~/data/latinLessons";
 import { CULTURE_TEACHING } from "~/data/cultureTeaching";
@@ -115,9 +116,15 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   ok("derived acceptance shows the full entry", (gb.helpfulInfo ?? "").includes("earth, land"), gb.helpfulInfo);
   ok("derived acceptance shows the most-correct form", gb.mostCorrect === "land");
 
-  // A wrong near-miss is NOT accepted — never fabricate.
+  // A wrong near-miss NOTHING captured can articulate ("ground" is not a
+  // captured meaning of terra, no entry, no shared stem) is NOT rejected —
+  // the owner's 12-13 extension 1: no unexplained rejection. It counts as
+  // entirely right and earns the Aside. Acceptance itself still comes only
+  // from captured data (the matcher's acceptance paths above are untouched).
   const gw = check({ exercise: bare, given: "ground", kind: "typed" });
-  ok("near-miss not fabricated into acceptance", gw.tier === "rejected", gw.tier);
+  ok("unexplained near-miss counts as entirely right (extension 1)", gw.tier === "perfect" && gw.correct === true, gw.tier);
+  ok("the entirely-right verdict earns the Aside (three-ring pool)", typeof gw.trivia === "string" && gw.trivia.length > 0, gw.trivia);
+  ok("the entirely-right verdict carries no remediation", gw.helpfulInfo === null && gw.reason === null && gw.correction === null, gw);
 
   // English normalization: articles / infinitive markers.
   const inf: GeneratedExercise = {
@@ -874,15 +881,24 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   const gv9 = check({ exercise: bareMulti, given: "ally", kind: "typed" });
   ok("bug 11-28: canonical tokenizes when no source gloss is stamped", gv9.tier === "accepted" && gv9.correct === true, gv9);
 
-  // (3) All meanings wrong is still REJECTED — never fabricated.
+  // (3) A wrong word NO captured path articulates (not a meaning of the
+  // entry, no entry of its own, no shared stem, zero overlap) is NOT
+  // rejected — the 12-13 extension 1 counts it as entirely right with an
+  // Aside. Fabricated acceptance is still impossible: every ACCEPTED verdict
+  // above rides a captured path. The articulated rejections keep their tier
+  // ("of time" below — the qualifier fragment differs at consumed words).
   const gw1 = check({ exercise: comma, given: "ground", kind: "typed" });
-  ok("bug 11-28: wrong meaning of a ','-gloss rejected", gw1.tier === "rejected" && gw1.correct === false, gw1);
-  ok("bug 11-28: rejection still carries helpful info", !!gw1.helpfulInfo);
-  ok("bug 11-28: rejection shows the most-correct answer", gw1.mostCorrect === "earth, land");
+  ok("bug 11-28 → extension 1: 'ground' counts as right with an Aside", gw1.tier === "perfect" && gw1.correct === true && typeof gw1.trivia === "string", gw1.tier);
+  ok("bug 11-28: the most-correct form still shows on entirely-right", gw1.mostCorrect === "earth, land", gw1.mostCorrect);
   const gw2 = check({ exercise: orGloss, given: "rain", kind: "typed" });
-  ok("bug 11-28: wrong meaning of an ' or '-gloss rejected", gw2.tier === "rejected", gw2.tier);
+  ok("bug 11-28 → extension 1: 'rain' counts as right with an Aside", gw2.tier === "perfect" && typeof gw2.trivia === "string", gw2.tier);
+  const gv8b = check({ exercise: paren, given: "of time", kind: "typed" });
+  ok("bug 11-28 → extension 2: the qualifier fragment stays a reasoned rejection", gv8b.tier === "rejected" && (gv8b.reason ?? "").length > 0, [gv8b.tier, gv8b.reason]);
   const gw3 = check({ exercise: theConsul, given: "senator", kind: "typed" });
-  ok("bug 11-28: a wrong word is never rescued by article tolerance", gw3.tier === "rejected", gw3.tier);
+  // "senator" is not a captured gloss word and shares no stem with "consul" —
+  // under the 12-13 extension 1 the verdict may not call it wrong.
+  ok("bug 11-28 → extension 1: an unexplained wrong word counts as right", gw3.tier === "perfect" && gw3.correct === true, gw3.tier);
+  ok("bug 11-28 → extension 1: the entirely-right verdict earns the Aside", typeof gw3.trivia === "string", gw3.trivia);
 
   // (4) Determinism: same answer + same item → same verdict, note for note.
   const dChecker = buildGradeChecker({ date: "2026-11-28" });
@@ -1024,9 +1040,11 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   // Word order carries the subject in English — never permuted.
   const g5 = check({ exercise: via, given: "the way and the army conquered", kind: "typed" });
   ok("bug 12-10: a word-order swap is still rejected", g5.tier === "rejected", g5.tier);
-  // An invented word is never accepted.
+  // An invented word ("path" — captured nowhere, no stem, not stamped) cannot
+  // be articulated → the 12-13 extension 1 counts the answer as right.
   const g6 = check({ exercise: via, given: "the army and the path conquered", kind: "typed" });
-  ok("bug 12-10: an uncaptured word is still rejected", g6.tier === "rejected", g6.tier);
+  ok("bug 12-10 → extension 1: an uncaptured word counts the answer as right", g6.tier === "perfect" && g6.correct === true, g6.tier);
+  ok("bug 12-10 → extension 1: the entirely-right verdict earns the Aside", typeof g6.trivia === "string", g6.trivia);
 
   // The lesson-46 "impetus frūmentum videt" card — canonical, article-less,
   // and nonsense all grade correctly.
@@ -1044,6 +1062,299 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   ok("bug 12-10: impetus card article-less still passes", i2.correct === true, i2);
   const i3 = check({ exercise: impetus, given: "the grain sees the attack", kind: "typed" });
   ok("bug 12-10: impetus card English order still enforced", i3.tier === "rejected", i3.tier);
+}
+
+// ── GRADING EXTENSIONS 2026-12-13 (plan rev 89, RATIFIED) ──────────────────
+// EXTENSION 1 — no unexplained rejection: a typed answer whose difference NO
+// captured-reason path can articulate counts as entirely right + trivia.
+// EXTENSION 2 — rejections teach: every rejection carries a stated, captured
+// reason and renders the full correction apparatus (captured dictionary
+// entries + paradigm tables) from captured data, never invented.
+{
+  // EXT 2 — the specific mistake, detected and stated: a wrong form of the
+  // same word ("puellae" for "puellam") is articulated by the shared stem.
+  const puellaCard: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give the accusative singular of "puella": ___',
+    answer: "puellam",
+    acceptableAnswers: ["puellam"],
+    explanation: "puellam — the accusative object ending.",
+    vocabLatin: "puella",
+  };
+  const gp = check({ exercise: puellaCard, given: "puellae", kind: "typed" });
+  ok("ext 2: wrong form rejected", gp.tier === "rejected" && gp.correct === false, gp.tier);
+  ok("ext 2: the reason states the specific mistake", (gp.reason ?? "").includes("puellae") && (gp.reason ?? "").includes("puellam"), gp.reason);
+  ok("ext 2: a rejected verdict always carries the correction object", gp.correction !== null && Array.isArray(gp.correction.entries) && Array.isArray(gp.correction.tables), gp.correction);
+
+  // EXT 2 — the full apparatus from captured data: silva is captured with
+  // type "1st decl.", so the rejection ships the entry AND the first-
+  // declension paradigm table (endings cited from the captured topic).
+  const silvaCard: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: the forest (direct object).",
+    answer: "silvam",
+    acceptableAnswers: ["silvam"],
+    vocabLatin: "silva",
+    sourceGloss: "forest",
+  };
+  const gs = check({ exercise: silvaCard, given: "silvae", kind: "typed" });
+  ok("ext 2: wrong form of a captured word rejected", gs.tier === "rejected", gs.tier);
+  ok("ext 2: the reason names both forms", (gs.reason ?? "").includes("silvae") && (gs.reason ?? "").includes("silvam"), gs.reason);
+  const silvaEntries = gs.correction?.entries ?? [];
+  ok("ext 2: the apparatus carries the captured silva entry", silvaEntries.some((e) => e.latin.includes("silva") && e.english.includes("forest")), silvaEntries);
+  const silvaTables = gs.correction?.tables ?? [];
+  ok("ext 2: the apparatus carries the first-declension paradigm table", silvaTables.length === 1 && silvaTables[0].title.includes("silva"), silvaTables.map((t) => t.title));
+  ok("ext 2: the table holds the accusative cell the answer needed", (silvaTables[0]?.rows ?? []).some((r) => r[0] === "Accusative" && r[1] === "silvam"), silvaTables[0]?.rows);
+  ok("ext 2: the table cites its captured source", (silvaTables[0]?.source ?? "").includes("Henle Grammar §§31–33"), silvaTables[0]?.source);
+
+  // EXT 2 — a wrong WORD with its own captured entry: the MC foil "war" is
+  // bellum's captured meaning; the rejection names it and hands over both
+  // entries (the drilled word first).
+  const authMc: GeneratedExercise = {
+    type: "multiple-choice",
+    prompt: 'What does "auctōritās" mean?',
+    options: ["war", "power / authority", "farmer", "letter"],
+    correctIndex: 1,
+    explanation: '"auctōritās" — power / authority.',
+    vocabLatin: "auctōritās",
+    sourceGloss: "power / authority",
+  };
+  const gw = check({ exercise: authMc, given: "war", kind: "option" });
+  ok("ext 2: a captured-wrong-word foil rejected", gw.tier === "rejected", gw.tier);
+  ok("ext 2: the reason names the wrong word's own entry", (gw.reason ?? "").includes("war") && (gw.reason ?? "").includes("bellum"), gw.reason);
+  ok(
+    "ext 2: the apparatus carries the wrong word's entry",
+    (gw.correction?.entries ?? []).some((e) => e.latin.includes("bellum")),
+    gw.correction?.entries,
+  );
+  ok(
+    "ext 2: the apparatus carries the drilled entry too",
+    (gw.correction?.entries ?? []).some((e) => e.latin.includes("auctōritās")),
+    gw.correction?.entries,
+  );
+
+  // EXT 2 — the other detectors, each with its stated reason. The cards
+  // mirror the earlier blocks' shapes (locally defined for this scope).
+  const copCard: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: the forest is Maria.",
+    answer: "silva Maria est.",
+    acceptableAnswers: ["silva maria est."],
+    vocabLatin: "silva",
+    sourceGloss: "the forest is Maria",
+  };
+  const e2lCard: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: the daughter.",
+    answer: "puellam",
+    acceptableAnswers: ["puellam"],
+    vocabLatin: "puella",
+  };
+  const l2eCard: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: silva Maria est.",
+    answer: "the forest is Maria",
+    acceptableAnswers: ["forest is Maria"],
+    vocabLatin: "silva",
+  };
+  const macCard: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: life is a gift.",
+    answer: "vīta donum est.",
+    acceptableAnswers: ["vita donum est."],
+    vocabLatin: "vīta",
+  };
+  const viaCard: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: exercitus et via vicērunt.",
+    answer: "the army and the road conquered",
+    acceptableAnswers: ["army and road conquered"],
+  };
+  (viaCard as { lemmas?: string[] }).lemmas = ["exercitus", "via", "vicerunt"];
+  // a dropped word…
+  const gDrop = check({ exercise: copCard, given: "silva est", kind: "typed" });
+  ok("ext 2: a dropped word is rejected with the word named", gDrop.tier === "rejected" && (gDrop.reason ?? "").includes("maria"), [gDrop.tier, gDrop.reason]);
+  // …an English article on a Latin answer…
+  const gArticle = check({ exercise: e2lCard, given: "the puellam", kind: "typed" });
+  ok("ext 2: a Latin answer carrying 'the' is rejected with the article reason", gArticle.tier === "rejected" && (gArticle.reason ?? "").includes("articles"), [gArticle.tier, gArticle.reason]);
+  // …an English word-order swap…
+  const gOrder = check({ exercise: l2eCard, given: "Maria is the forest", kind: "typed" });
+  ok("ext 2: an English word-order swap is rejected with the order reason", gOrder.tier === "rejected" && (gOrder.reason ?? "").includes("order"), [gOrder.tier, gOrder.reason]);
+  // …a wrong copula form (two finite forms of sum)…
+  const gCop = check({ exercise: macCard, given: "vita sunt donum", kind: "typed" });
+  ok("ext 2: a wrong copula form is rejected as sum's wrong form", gCop.tier === "rejected" && (gCop.reason ?? "").includes("sum"), [gCop.tier, gCop.reason]);
+  // …a crosswise swap of the card's own lemma meanings…
+  const gCross = check({ exercise: viaCard, given: "the way and the army conquered", kind: "typed" });
+  ok("ext 2: a crosswise lemma-meaning swap is rejected with the order reason", gCross.tier === "rejected" && (gCross.reason ?? "").includes("order"), [gCross.tier, gCross.reason]);
+  // …and an exact captured headword typed where another is needed.
+  const pesCard: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give the Latin word for "island": ___',
+    answer: "īnsula",
+    vocabLatin: "īnsula",
+    sourceGloss: "island",
+  };
+  const gWrongWord = check({ exercise: pesCard, given: "pedem", kind: "typed" });
+  ok("ext 2: an uncaptured wrong form of another word is not fabricated", gWrongWord.tier === "perfect" || ((gWrongWord.reason ?? "").length > 0 && gWrongWord.correction !== null), [gWrongWord.tier, gWrongWord.reason]);
+
+  // The non-rejected verdicts carry no reason and no apparatus (the
+  // three-tier contract, extended fields included). (A macron-less "silva"
+  // typed for the accusative "silvam" is a genuinely wrong FORM — it rides
+  // the reasoned rejection above, not acceptance.)
+  const gPerf = check({ exercise: silvaCard, given: "silvam", kind: "typed" });
+  ok("perfect carries no reason/apparatus", gPerf.tier === "perfect" && gPerf.reason === null && gPerf.correction === null, gPerf);
+  const gAcc = check({ exercise: silvaCard, given: "silva", kind: "typed" });
+  ok("the wrong FORM is a reasoned rejection, not acceptance", gAcc.tier === "rejected" && (gAcc.reason ?? "").includes("silva"), [gAcc.tier, gAcc.reason]);
+  const authCard: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give one English meaning of "auctōritās": ___',
+    answer: "power / authority",
+    acceptableAnswers: ["power / authority"],
+    vocabLatin: "auctōritās",
+    sourceGloss: "power / authority",
+  };
+  const gAccepted = check({ exercise: authCard, given: "authority", kind: "typed" });
+  ok("accepted carries no reason/apparatus", gAccepted.tier === "accepted" && gAccepted.reason === null && gAccepted.correction === null, gAccepted);
+
+  // Matching reveal + an empty answer state their reasons too.
+  const matchEx: GeneratedExercise = {
+    type: "matching",
+    prompt: "Match each Latin word with its meaning",
+    pairs: [
+      { left: "victōria", right: "victory" },
+      { left: "glōria", right: "glory" },
+    ],
+    vocabLatin: "victōria",
+  };
+  const gReveal = check({ exercise: matchEx, given: null, kind: "match-gaveup" });
+  ok("the reveal carries its stated reason", gReveal.tier === "rejected" && (gReveal.reason ?? "").includes("revealed"), gReveal.reason);
+  const gEmpty = check({ exercise: silvaCard, given: "   ", kind: "typed" });
+  ok("an empty answer carries its stated reason", gEmpty.tier === "rejected" && (gEmpty.reason ?? "").includes("No answer"), gEmpty.reason);
+
+  // Determinism: same answer + same item → same reason + same apparatus.
+  const a1 = check({ exercise: authMc, given: "war", kind: "option" });
+  const a2 = check({ exercise: authMc, given: "war", kind: "option" });
+  ok(
+    "rejection reason + apparatus deterministic per (answer, item)",
+    a1.reason === a2.reason &&
+      JSON.stringify(a1.correction) === JSON.stringify(a2.correction),
+  );
+
+  // ── THE ANSWER-KEY SWEEP — extension 1's own gate ────────────────────────
+  // Every Book-1 captured exercise's answer key (fills: the canonical answer;
+  // MC: every wrong option) is probed with deterministic near-misses. The
+  // contract: NO verdict is ever REJECTED without a stated reason and the
+  // correction object; unexplained near-misses land as entirely right.
+  const sweep = buildGradeChecker({ date: "2026-11-22" });
+  let sweepProbes = 0;
+  let sweepRejected = 0;
+  let sweepRight = 0;
+  let sweepViolations = 0;
+  let sweepFirst: string | null = null;
+  const probe = (
+    ex: GeneratedExercise,
+    given: string,
+    kind: GradeKind,
+    where: string,
+  ) => {
+    sweepProbes++;
+    const g = sweep({ exercise: ex, given, kind });
+    if (g.tier === "rejected") {
+      sweepRejected++;
+      if (
+        g.reason === null ||
+        g.reason.trim().length === 0 ||
+        g.correction === null ||
+        !Array.isArray(g.correction.entries) ||
+        !Array.isArray(g.correction.tables)
+      ) {
+        sweepViolations++;
+        if (sweepFirst === null)
+          sweepFirst = `${where}: ${JSON.stringify(g).slice(0, 200)}`;
+      }
+    } else if (g.correct) {
+      sweepRight++;
+    }
+  };
+  const stemProbe = (answer: string): string => {
+    const last = answer.slice(-1).toLowerCase();
+    if (last === "m") return answer.slice(0, -1) + "e";
+    if (/[aeiouyāēīōū]/.test(last)) return answer + "m";
+    return answer + "s";
+  };
+  for (const lesson of latinLessons) {
+    for (const e of lesson.exercises) {
+      if (e.type === "fill-in-blank" && e.answer) {
+        const gex: GeneratedExercise = {
+          type: "fill-in-blank",
+          prompt: e.prompt,
+          answer: e.answer,
+          acceptableAnswers: e.acceptableAnswers,
+          explanation: e.explanation,
+        };
+        probe(gex, e.answer + " zz", "typed", `fill ${e.id}`);
+        probe(gex, stemProbe(e.answer), "typed", `fill ${e.id}`);
+        if (!isEnglishAnswerPrompt(e.prompt)) {
+          probe(gex, "the " + e.answer, "typed", `fill ${e.id}`);
+        }
+      } else if (e.type === "multiple-choice" || e.type === "culture-question") {
+        e.options.forEach((opt, i) => {
+          if (i !== e.correctIndex) {
+            probe(
+              {
+                type: "multiple-choice",
+                prompt: e.prompt,
+                options: e.options,
+                correctIndex: e.correctIndex,
+                explanation: e.explanation,
+              },
+              opt,
+              "option",
+              e.id,
+            );
+          }
+        });
+      } else if (e.type === "reading-passage") {
+        for (const q of e.questions) {
+          if (q.type === "fill-in-blank" && q.answer) {
+            probe(
+              {
+                type: "fill-in-blank",
+                prompt: q.prompt,
+                answer: q.answer,
+                acceptableAnswers: q.acceptableAnswers,
+                explanation: q.explanation,
+              },
+              q.answer + " zz",
+              "typed",
+              q.id,
+            );
+          } else if (q.type === "multiple-choice") {
+            q.options.forEach((opt, i) => {
+              if (i !== q.correctIndex) {
+                probe(
+                  {
+                    type: "multiple-choice",
+                    prompt: q.prompt,
+                    options: q.options,
+                    correctIndex: q.correctIndex,
+                    explanation: q.explanation,
+                  },
+                  opt,
+                  "option",
+                  q.id,
+                );
+              }
+            });
+          }
+        }
+      }
+    }
+  }
+  ok("sweep: the captured answer key probed broadly", sweepProbes >= 500, sweepProbes);
+  ok("sweep: NO verdict is rejected without a stated reason + apparatus", sweepViolations === 0, sweepFirst);
+  ok("sweep: reasoned rejections exist (the apparatus lane is live)", sweepRejected > 0, sweepRejected);
+  ok("sweep: extension 1 visibly fires — unexplained near-misses count as right", sweepRight > 0, sweepRight);
 }
 
 // ── Summary ───────────────────────────────────────────────────────────────
