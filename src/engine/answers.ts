@@ -59,8 +59,10 @@ export function isEnglishAnswerPrompt(prompt: string): boolean {
 
 /** Finite indicative forms of the copula sum/esse — normalized (macron-less,
  *  lowercase). A sentence carrying exactly ONE of these is copular, and Latin
- *  word order is free in copular sentences (both noun phrases nominative). */
-const COPULA_FORMS = new Set([
+ *  word order is free in copular sentences (both noun phrases nominative).
+ *  Exported for the graded-answer rejection analysis (owner 12-13): two
+ *  differing finite forms of sum articulate as the same verb's wrong shape. */
+export const COPULA_FORMS = new Set([
   "sum", "es", "est", "sumus", "estis", "sunt",
   "eram", "eras", "erat", "eramus", "eratis", "erant",
   "ero", "eris", "erit", "erimus", "eritis", "erunt",

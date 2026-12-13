@@ -17,6 +17,26 @@
  *   3. REJECTED — always helpful info (mandatory, not optional) + the
  *                 most-correct answer.
  *
+ * The 12-13 extensions (plan rev 89, RATIFIED):
+ *   EXTENSION 1 — NO UNEXPLAINED REJECTION. If no captured-reason path can
+ *                 articulate WHY an answer isn't entirely right (full-gloss,
+ *                 captured alternates, macron/article normalization, the
+ *                 word-level captured-gloss pass, and the rejection analysis
+ *                 below all fail to explain the difference), the verdict may
+ *                 not call the answer wrong: it lands as entirely right and
+ *                 the student receives enrichment (trivia) instead of a
+ *                 scolding. Every REJECTED verdict carries a stated reason —
+ *                 a rejection without one is a grading bug.
+ *   EXTENSION 2 — REJECTIONS TEACH, FULLY. When the answer is genuinely
+ *                 wrong and the reason IS articulateable, the feedback
+ *                 detects the specific mistake and hands over the full
+ *                 correction apparatus from captured data: the captured
+ *                 dictionary entries for the words involved and the relevant
+ *                 paradigm tables (endings from the captured grammar-index
+ *                 topics, declined on the engine's own modeled classes —
+ *                 the drill engine's QA-P4-2 discipline). Everything comes
+ *                 from captured data; never invented at runtime.
+ *
  * Doctrine constraints (work order, owner 11-22):
  *   - Deterministic code only: no LLM calls, no Math.random. Same answer +
  *     same item → same verdict + same feedback. Trivia selection is seeded by
@@ -50,6 +70,7 @@
 
 import type { GeneratedExercise } from "~/engine/fallbackGenerator";
 import {
+  COPULA_FORMS,
   isCopularPermutation,
   isEnglishAnswerPrompt,
   normalizeAnswer,
@@ -84,10 +105,45 @@ export interface GradedAnswer {
   helpfulInfo: string | null;
   /** Perfect tier only: an enrichment fact from the captured trivia pool
    *  (daily-seeded). Null when every pool is empty — the canonical
-   *  confirmation then stands alone (omit gracefully). */
+   *  confirmation then stands alone (omit gracefully). Also carries the
+   *  Aside for the EXTENSION-1 entirely-right verdicts (an unexplained
+   *  difference may not be called wrong). */
   trivia: string | null;
   /** What the student answered (the screens echo it back). */
   given: string | null;
+  /** EXTENSION 1 (12-13): the stated, captured reason a rejected verdict
+   *  rests on. Mandatory on rejected (null there is a grading bug); null on
+   *  perfect/accepted. */
+  reason: string | null;
+  /** EXTENSION 2 (12-13): the full correction apparatus on rejected — the
+   *  captured dictionary entries for the words involved + the relevant
+   *  paradigm tables (possibly empty when the captures carry nothing for
+   *  the words; never invented). Null on non-rejected verdicts. */
+  correction: CorrectionApparatus | null;
+}
+
+/** One captured dictionary entry of the correction apparatus. */
+export interface DictionaryEntry {
+  /** The captured latin side of the entry ("silva", "classis, classis"). */
+  latin: string;
+  /** The captured english glosses, joined ("forest", "fleet; army"). */
+  english: string;
+}
+
+/** One paradigm table of the correction apparatus — endings from the
+ *  captured grammar-index topics, declined for one modeled class. */
+export interface ParadigmTable {
+  title: string;
+  headers: string[];
+  rows: string[][];
+  /** The captured source of the endings (the grammar-index topic cited). */
+  source: string;
+}
+
+/** EXTENSION 2's correction apparatus — captured entries + paradigm tables. */
+export interface CorrectionApparatus {
+  entries: DictionaryEntry[];
+  tables: ParadigmTable[];
 }
 
 /** How the student answered — the components know their own surface. */
@@ -230,6 +286,30 @@ function headwordPair(latin: string, english: string): [string, string] | null {
   return [head, english.replace(/\s+/g, " ").trim()];
 }
 
+/** The captured vocabulary items, walked once in file order (the Book-1 and
+ *  Book-2 vocabularies + the culture bundles' captured headword/gloss example
+ *  pairs). One source of truth for both the acceptance gloss map and the
+ *  correction apparatus — never invented, never re-derived twice. */
+let VOCAB_STREAM: VocabularyItem[] | null = null;
+function capturedVocabStream(): VocabularyItem[] {
+  if (VOCAB_STREAM) return VOCAB_STREAM;
+  const out: VocabularyItem[] = [];
+  for (const lesson of LATIN_LESSONS_VALUE) {
+    for (const v of lesson.vocabulary ?? []) out.push(v);
+  }
+  for (const items of Object.values(LATIN2_SECTION_VOCAB)) {
+    for (const v of items) out.push(v);
+  }
+  for (const bundle of Object.values(CULTURE_TEACHING)) {
+    for (const step of bundle.steps) {
+      const pair = headwordPair(step.exampleLatin ?? "", step.exampleEnglish ?? "");
+      if (pair) out.push({ latin: pair[0], english: pair[1] });
+    }
+  }
+  VOCAB_STREAM = out;
+  return out;
+}
+
 /** The captured lemma → gloss map, built once from captured data only. */
 function capturedGlossMap(): Map<string, CapturedEntry> {
   if (GLOSS_MAP) return GLOSS_MAP;
@@ -248,18 +328,7 @@ function capturedGlossMap(): Map<string, CapturedEntry> {
       map.set(key, { display: latin, glosses: [english] });
     }
   };
-  for (const lesson of LATIN_LESSONS_VALUE) {
-    for (const v of lesson.vocabulary ?? []) add(v);
-  }
-  for (const items of Object.values(LATIN2_SECTION_VOCAB)) {
-    for (const v of items) add(v);
-  }
-  for (const bundle of Object.values(CULTURE_TEACHING)) {
-    for (const step of bundle.steps) {
-      const pair = headwordPair(step.exampleLatin ?? "", step.exampleEnglish ?? "");
-      if (pair) add({ latin: pair[0], english: pair[1] });
-    }
-  }
+  for (const v of capturedVocabStream()) add(v);
   GLOSS_MAP = map;
   return map;
 }
@@ -1030,12 +1099,483 @@ function entryLine(ex: GeneratedExercise): string | null {
   return null;
 }
 
+// ── EXTENSION 2: the correction apparatus (rejections teach — owner 12-13) ─
+// A rejected verdict must DETECT the specific mistake and hand over
+// everything needed to fix it: the captured dictionary entries for the words
+// involved and the relevant paradigm tables. All of it is captured data —
+// the entries come from the same captured vocabularies the acceptance gloss
+// map reads (never invented at runtime); the paradigm tables decline the
+// engine's own modeled classes (the drill engine's QA-P4-2 discipline: only
+// the classes the tables actually model — 1st-declension nouns and 1st-
+// conjugation verbs — with the endings cited from the captured grammar-index
+// topics). When the captures carry nothing for the words involved, the
+// apparatus is empty — the reason still states the specific mistake.
+
+export interface CorrectionEntry {
+  display: string;
+  glosses: string[];
+  /** First comma part of the display, parentheticals stripped — the
+   *  headword alias ("auctōritās, auctōritātis" → "auctōritās"). */
+  head: string;
+  /** The captured VocabularyItem.type — the paradigm-class gate. */
+  type?: string;
+}
+
+interface CorrectionIndex {
+  /** Latin lookup: the full-entry key AND the bare headword alias. */
+  latin: Map<string, CorrectionEntry>;
+  /** English reverse lookup: one captured gloss WORD → the entries whose
+   *  captured glosses carry it ("war" → bellum; "way" → via). */
+  english: Map<string, CorrectionEntry[]>;
+}
+
+let CORRECTION_INDEX: CorrectionIndex | null = null;
+
+function correctionIndex(): CorrectionIndex {
+  if (CORRECTION_INDEX) return CORRECTION_INDEX;
+  const latin = new Map<string, CorrectionEntry>();
+  const english = new Map<string, CorrectionEntry[]>();
+  const addEnglish = (e: CorrectionEntry, gloss: string) => {
+    for (const variant of glossVariants(gloss.replace(/[{}]/g, ""))) {
+      for (const key of variantKeys(variant)) {
+        for (const t of key.split(" ")) {
+          if (t.length < 3) continue;
+          const list = english.get(t) ?? [];
+          if (!list.includes(e)) list.push(e);
+          english.set(t, list);
+        }
+      }
+    }
+  };
+  for (const v of capturedVocabStream()) {
+    const latinStr = typeof v.latin === "string" ? v.latin.trim() : "";
+    const englishStr = typeof v.english === "string" ? v.english.trim() : "";
+    if (!latinStr || !englishStr) continue;
+    const head = latinStr.replace(/\([^()]*\)/g, " ").split(",")[0].trim();
+    let e = latin.get(normKey(latinStr));
+    if (!e) {
+      e = { display: latinStr, glosses: [], head, type: v.type };
+      for (const key of new Set([normKey(latinStr), normKey(head)])) {
+        if (key && !latin.has(key)) latin.set(key, e);
+      }
+    }
+    if (!e.glosses.includes(englishStr)) {
+      e.glosses.push(englishStr);
+      addEnglish(e, englishStr);
+    }
+  }
+  CORRECTION_INDEX = { latin, english };
+  return CORRECTION_INDEX;
+}
+
+/** Two tokens share a stem when their common prefix runs ≥ 3 letters
+ *  (normalized) — "puellae"/"puellam", "mariae"/"maria", "vītam"/"vīta".
+ *  The given word is then the wrong SHAPE (or simply not the needed form) at
+ *  that position — detected without a morphology engine; the note only ever
+ *  claims the given word is not the needed form, never that it is the same
+ *  lemma. Short function words (est/et, at/atque) never share 3 letters. */
+function sameStem(a: string, b: string): boolean {
+  const x = normKey(a);
+  const y = normKey(b);
+  if (x.length < 3 || y.length < 3) return false;
+  let shared = 0;
+  while (shared < x.length && shared < y.length && x[shared] === y[shared]) {
+    shared++;
+  }
+  return shared >= 3;
+}
+
+/** The drill engine's own modeled classes (drill.ts's QA-P4-2 strip tables) —
+ *  endings copied from there so the two engines decline identically. */
+const FIRST_DECL_ENDINGS: { end: string; len: number }[] = [
+  { end: "ārum", len: 4 },
+  { end: "īs", len: 2 },
+  { end: "ae", len: 2 },
+  { end: "am", len: 2 },
+  { end: "ās", len: 2 },
+  { end: "ā", len: 1 },
+  { end: "a", len: 1 },
+];
+const FIRST_CONJ_ENDINGS: { end: string; len: number }[] = [
+  { end: "āmus", len: 4 },
+  { end: "ātis", len: 4 },
+  { end: "ant", len: 3 },
+  { end: "ās", len: 2 },
+  { end: "at", len: 2 },
+  { end: "ō", len: 1 },
+];
+
+function stripModeledEnding(
+  word: string,
+  endings: { end: string; len: number }[],
+): string | null {
+  for (const { end, len } of endings) {
+    if (word.endsWith(end)) {
+      const stem = word.slice(0, -len);
+      return stem.length > 0 ? stem : null;
+    }
+  }
+  return null; // no modeled ending — never fabricate a stem
+}
+
+function isVerbType(t: string | undefined): boolean {
+  if (!t) return false;
+  if (t === "verb") return true;
+  return /^\d(st|nd|rd|th)\s+(sg|pl)\.?$/i.test(t);
+}
+
+/** The paradigm table an entry's captured class models — 1st declension and
+ *  1st conjugation only (the drill engine's own gates: the captured type must
+ *  name the class AND the headword must carry a modeled ending). Every other
+ *  class returns null — the tables never fabricate forms. */
+function paradigmTableFor(e: CorrectionEntry): ParadigmTable | null {
+  if (/^1st decl\./.test(e.type ?? "")) {
+    const stem = stripModeledEnding(e.head, FIRST_DECL_ENDINGS);
+    if (stem !== null) {
+      const topic = GRAMMAR_INDEX.find((t) => t.id === "first-declension");
+      return {
+        title: `${e.head} — first declension`,
+        headers: ["Case", "Singular", "Plural"],
+        rows: [
+          ["Nominative", stem + "a", stem + "ae"],
+          ["Genitive", stem + "ae", stem + "ārum"],
+          ["Dative", stem + "ae", stem + "īs"],
+          ["Accusative", stem + "am", stem + "ās"],
+          ["Ablative", stem + "ā", stem + "īs"],
+        ],
+        source: topic
+          ? `Endings: the captured ${topic.topic} topic (Henle Grammar §§${topic.henleGrammarRef}).`
+          : "Endings: the captured first-declension topic.",
+      };
+    }
+  }
+  if (isVerbType(e.type)) {
+    const stem = stripModeledEnding(e.head, FIRST_CONJ_ENDINGS);
+    if (stem !== null) {
+      const topic = GRAMMAR_INDEX.find(
+        (t) => t.id === "first-and-second-conjugations",
+      );
+      return {
+        title: `${e.head} — first conjugation, present`,
+        headers: ["Person", "Singular", "Plural"],
+        rows: [
+          ["1st", stem + "ō", stem + "āmus"],
+          ["2nd", stem + "ās", stem + "ātis"],
+          ["3rd", stem + "at", stem + "ant"],
+        ],
+        source: topic
+          ? `Endings: the captured ${topic.topic} topic (Henle Grammar §§${topic.henleGrammarRef}).`
+          : "Endings: the captured first-conjugation topic.",
+      };
+    }
+  }
+  return null;
+}
+
+/** The exercise's stamped lemma strings (vocabLatin + lemmas) — the words the
+ *  card itself teaches, in the generators' own cast-through-the-surface form. */
+function stampedLemmas(ex: GeneratedExercise): string[] {
+  const out: string[] = [];
+  const vl = (ex as { vocabLatin?: unknown }).vocabLatin;
+  if (typeof vl === "string" && vl.trim()) out.push(vl);
+  const lemmas = (ex as { lemmas?: unknown }).lemmas;
+  if (Array.isArray(lemmas)) {
+    for (const l of lemmas) {
+      if (typeof l === "string" && l.trim()) out.push(l);
+    }
+  }
+  return out;
+}
+
+/** The meaning/item the card asks for — the stamped captured gloss when
+ *  present, else the canonical answer itself. */
+function askedForOf(ex: GeneratedExercise, canonical: string): string {
+  const g = (ex as { sourceGloss?: unknown }).sourceGloss;
+  return typeof g === "string" && g.trim() ? g.trim() : canonical;
+}
+
+/** One array's tokens MINUS one-for-one matches of the other — the
+ *  unshared remainder, in order (the copula-pair pre-check's diff). */
+function multisetMinus(a: string[], b: string[]): string[] {
+  const rest = [...b];
+  const out: string[] = [];
+  for (const t of a) {
+    const i = rest.indexOf(t);
+    if (i >= 0) rest.splice(i, 1);
+    else out.push(t);
+  }
+  return out;
+}
+
+/** The stated reason + full correction apparatus for one rejection — the
+ *  EXTENSION-2 articulation pass. Deterministic and captured-only; null when
+ *  NO captured-reason path can articulate the difference (the verdict then
+ *  may not call the answer wrong — EXTENSION 1). Detectors, in order:
+ *    1. Latin answers carrying only English articles (the matcher's own
+ *       article contract, answers.ts owner-bug 2026-12-07).
+ *    2. Word-count differences — an order-preserving alignment that names
+ *       the dropped/added words and the same-stem wrong shapes it crosses.
+ *       Zero overlap reads as noise, not a detected mistake: the answer is
+ *       articulated only when it is ONE captured word (its own entry names
+ *       the wrong word), else unexplained.
+ *    3. Equal counts, same word set — the word order is not the answer's
+ *       (order carries the meaning; copular Latin already accepted above).
+ *    4. Equal counts, different words: two differing finite forms of sum are
+ *       the wrong person/number of the right verb; the same stem's wrong
+ *       form; a crosswise swap of two stamped lemmas' meanings (English
+ *       order); a word that IS a captured meaning of another entry (English)
+ *       or an exact captured headword (Latin) — the wrong word, named with
+ *       its own entry. Anything else is unexplained. */
+function rejectionAnalysis(
+  given: string,
+  canonical: string,
+  ex: GeneratedExercise,
+): { reason: string; correction: CorrectionApparatus } | null {
+  const english = isEnglishAnswer(ex);
+  const keyOf = english ? englishKey : answerKey;
+  const gt = keyOf(given).split(" ").filter((t) => t.length > 0);
+  const ct = keyOf(canonical).split(" ").filter((t) => t.length > 0);
+  if (gt.length === 0 || ct.length === 0) return null;
+
+  const idx = correctionIndex();
+  const stamped = stampedLemmas(ex).map((l) => normKey(l));
+  const stampedOwns = (e: CorrectionEntry) =>
+    stamped.includes(normKey(e.display)) || stamped.includes(normKey(e.head));
+  const entries: CorrectionEntry[] = [];
+  const addEntry = (e: CorrectionEntry | undefined) => {
+    if (e && !entries.includes(e) && entries.length < 4) entries.push(e);
+  };
+  const entriesForStamps = () => {
+    for (const l of stampedLemmas(ex)) {
+      addEntry(idx.latin.get(normKey(l)));
+    }
+  };
+  const notes: string[] = [];
+
+  // 1. Latin answers carrying only English articles.
+  if (
+    !english &&
+    englishKey(given) === answerKey(canonical) &&
+    answerKey(given) !== answerKey(canonical)
+  ) {
+    notes.push(
+      "Latin answers never carry the English articles (the / a / an) — answer with the Latin forms alone.",
+    );
+    entriesForStamps();
+  }
+
+  // 2. Word-count differences — order-preserving alignment.
+  if (notes.length === 0 && gt.length !== ct.length) {
+    const dropped: string[] = [];
+    const added: string[] = [];
+    let consumed = 0;
+    let j = 0;
+    for (const c of ct) {
+      if (j < gt.length && gt[j] === c) {
+        j++;
+        consumed++;
+      } else if (j < gt.length && sameStem(c, gt[j])) {
+        notes.push(
+          `"${gt[j]}" is not the form the answer needs here — "${c}" is.`,
+        );
+        addEntry(idx.latin.get(normKey(c)) ?? idx.latin.get(normKey(gt[j])));
+        entriesForStamps();
+        j++;
+        consumed++;
+      } else {
+        dropped.push(c);
+      }
+    }
+    while (j < gt.length) {
+      added.push(gt[j]);
+      j++;
+    }
+    if (consumed === 0) {
+      // Zero overlap — the bare diff ("drops x; adds y") restates the
+      // difference instead of detecting a mistake. Articulate only when the
+      // answer is ONE captured word (its own entry names the wrong word);
+      // otherwise the difference stays unexplained.
+      notes.length = 0;
+      dropped.length = 0;
+      added.length = 0;
+      if (gt.length === 1) {
+        const t = gt[0];
+        if (english) {
+          const hits = (idx.english.get(t) ?? []).filter((e) => !stampedOwns(e));
+          if (hits.length > 0) {
+            const e = hits[0];
+            notes.push(
+              `"${t}" is a captured meaning of "${e.display}" (${e.glosses.join("; ")}) — this item asks for "${askedForOf(ex, canonical)}".`,
+            );
+            entriesForStamps();
+            addEntry(e);
+          }
+        } else {
+          const hit = idx.latin.get(normKey(t));
+          if (hit && !stampedOwns(hit)) {
+            notes.push(
+              `"${t}" is the captured entry "${hit.display}" (${hit.glosses.join("; ")}) — this item asks for "${askedForOf(ex, canonical)}".`,
+            );
+            entriesForStamps();
+            addEntry(hit);
+          }
+        }
+      }
+    } else {
+      const quoteList = (words: string[]) =>
+        words.slice(0, 4).map((w) => `"${w}"`).join(", ") +
+        (words.length > 4 ? " …" : "");
+      if (dropped.length > 0) {
+        notes.push(
+          `The answer drops ${quoteList(dropped)} — every word of the sentence must be there.`,
+        );
+      }
+      if (added.length > 0) {
+        notes.push(
+          `The answer adds ${quoteList(added)} — the sentence does not carry it.`,
+        );
+      }
+      entriesForStamps();
+    }
+  }
+
+  // 3. Equal counts, same word set — the order is not the answer's.
+  if (notes.length === 0 && gt.length === ct.length) {
+    const sortedG = [...gt].sort();
+    const sortedC = [...ct].sort();
+    const sameSet = sortedG.every((t, i) => t === sortedC[i]);
+    if (sameSet) {
+      notes.push(
+        "Every word is the answer's own word, but the word order is not the answer's — order carries the meaning here.",
+      );
+      entriesForStamps();
+    }
+  }
+
+  // 4. Position-by-position word analysis.
+  if (notes.length === 0 && gt.length === ct.length) {
+    const stampedHit = stampedOwns;
+    const swaps: string[] = [];
+    let unexplained = 0;
+    // Two differing finite forms of sum (the matcher's own captured
+    // copula-form set, answers.ts) — the wrong person/number of the right
+    // verb, wherever the words sit in the sentence.
+    const gLeft = multisetMinus(gt, ct);
+    const cLeft = multisetMinus(ct, gt);
+    if (
+      gLeft.length > 0 &&
+      cLeft.length > 0 &&
+      gLeft.every((t) => COPULA_FORMS.has(t)) &&
+      cLeft.every((t) => COPULA_FORMS.has(t))
+    ) {
+      notes.push(
+        `"${gLeft.join('", "')}" is a form of the verb sum, but not the form this sentence needs — "${cLeft.join('", "')}" is.`,
+      );
+    } else {
+      for (let i = 0; i < ct.length; i++) {
+        if (ct[i] === gt[i]) continue;
+        if (COPULA_FORMS.has(ct[i]) && COPULA_FORMS.has(gt[i])) {
+          notes.push(
+            `"${gt[i]}" is a form of the verb sum, but not the form this sentence needs — "${ct[i]}" is.`,
+          );
+          continue;
+        }
+        if (sameStem(ct[i], gt[i])) {
+          notes.push(
+            `"${gt[i]}" is not the form the answer needs here — "${ct[i]}" is.`,
+          );
+          addEntry(
+            idx.latin.get(normKey(ct[i])) ?? idx.latin.get(normKey(gt[i])),
+          );
+          entriesForStamps();
+          continue;
+        }
+        if (english) {
+          const givenHits = (idx.english.get(gt[i]) ?? []).filter(stampedHit);
+          const canonHits = (idx.english.get(ct[i]) ?? []).filter(stampedHit);
+          if (givenHits.length > 0 && canonHits.length > 0) {
+            // Both words are meanings of the card's OWN lemmas, sitting at
+            // each other's position — a crosswise gloss swap in English,
+            // where order carries the subject.
+            swaps.push(`"${gt[i]}" for "${ct[i]}"`);
+            continue;
+          }
+          const otherHits = (idx.english.get(gt[i]) ?? []).filter(
+            (e) => !stampedOwns(e),
+          );
+          if (otherHits.length > 0) {
+            const e = otherHits[0];
+            notes.push(
+              `"${gt[i]}" is a captured meaning of "${e.display}" (${e.glosses.join("; ")}) — this item asks for "${askedForOf(ex, canonical)}".`,
+            );
+            entriesForStamps();
+            addEntry(e);
+            continue;
+          }
+        } else {
+          // Latin answers: an EXACT captured headword typed where the answer
+          // needs another word ("pes" for īnsula) — the wrong word, named
+          // with its own entry. Inflected forms carry no alias and fall to
+          // the unexplained count.
+          const latinHits = idx.latin.get(normKey(gt[i]));
+          if (latinHits && !stampedOwns(latinHits)) {
+            notes.push(
+              `"${gt[i]}" is the captured entry "${latinHits.display}" (${latinHits.glosses.join("; ")}) — this item asks for "${askedForOf(ex, canonical)}".`,
+            );
+            entriesForStamps();
+            addEntry(latinHits);
+            continue;
+          }
+        }
+        unexplained++;
+      }
+    }
+    if (notes.length === 0 && swaps.length > 0 && unexplained === 0) {
+      // Every differing position is a crosswise swap of the card's own
+      // lemma meanings — the words are right, the order is not.
+      notes.push(
+        `The swapped words (${swaps.join(", ")}) are the card's own meanings, but each sits at the other's position — English word order is fixed.`,
+      );
+      entriesForStamps();
+    }
+    // Partial articulation: the position notes above already stated the
+    // specific mistakes; the remaining (unexplained) positions ride along
+    // under those stated reasons. All-unexplained → notes stays empty.
+  }
+
+  if (notes.length === 0) return null;
+
+  const tables: ParadigmTable[] = [];
+  const seen = new Set<string>();
+  for (const e of entries) {
+    const t = paradigmTableFor(e);
+    if (t && !seen.has(t.title)) {
+      tables.push(t);
+      seen.add(t.title);
+    }
+  }
+  return {
+    reason: notes.join(" "),
+    correction: {
+      entries: entries.map((e) => ({
+        latin: e.display,
+        english: e.glosses.join("; "),
+      })),
+      tables,
+    },
+  };
+}
+
 // ── The tier matcher ───────────────────────────────────────────────────────
 
 interface TierOutcome {
   tier: AnswerTier;
   /** Why this tier — captured-derived note (macron, entry alternate). */
   note: string | null;
+  /** EXTENSION 1/2: on rejected, the articulation pass — null when the
+   *  difference could NOT be explained (the verdict then may not call the
+   *  answer wrong: entirely right + trivia). */
+  rejection?: { reason: string; correction: CorrectionApparatus };
 }
 
 /** Grade one typed/chosen answer against the canonical one. Acceptance comes
@@ -1136,7 +1676,20 @@ function matchAnswer(
     }
   }
 
-  return { tier: "rejected", note: null };
+  // EXTENSION 1 (12-13) at the matcher's floor: every captured-reason path
+  // above has failed to explain the difference. The articulation pass decides
+  // the verdict's fate — a stated, captured reason (EXTENSION 2: the full
+  // correction apparatus) or, when nothing captured can articulate the
+  // difference, the answer may not be called wrong at all.
+  const articulated = rejectionAnalysis(given, canonical, ex);
+  if (!articulated) {
+    return { tier: "perfect", note: null };
+  }
+  return {
+    tier: "rejected",
+    note: null,
+    rejection: { reason: articulated.reason, correction: articulated.correction },
+  };
 }
 
 // ── The checker the seam wires in ──────────────────────────────────────────
@@ -1152,7 +1705,8 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
     const canonical = canonicalOf(exercise);
 
     // Matching: the two-pass surface — all pairs matched (perfect) or the
-    // answers revealed (rejected; the grid itself shows every correct pair).
+    // answers revealed (rejected; the grid itself shows every correct pair —
+    // the stated reason for the reveal).
     if (kind === "match-complete" || kind === "match-gaveup") {
       const perfect = kind === "match-complete";
       return {
@@ -1166,11 +1720,14 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
           ? pickTrivia(exercise, ctx, date)
           : null,
         given,
+        reason: perfect ? null : "The answers were revealed — every correct match is shown above.",
+        correction: null,
       };
     }
 
     if (given === null || given.trim().length === 0 || !canonical) {
       // Nothing to grade (defensive — the components never call this way).
+      // The stated reason: nothing was answered.
       return {
         tier: "rejected",
         correct: false,
@@ -1178,12 +1735,17 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
         helpfulInfo: exercise.explanation ?? entryLine(exercise),
         trivia: null,
         given,
+        reason: "No answer was given — the item's answer stands below.",
+        correction: null,
       };
     }
 
     const outcome = matchAnswer(given, canonical, exercise);
 
     if (outcome.tier === "perfect") {
+      // Canonical-exact — or EXTENSION 1's entirely-right verdict: the
+      // difference could not be articulated, so the answer may not be called
+      // wrong. Both earn trivia (the Aside), never remediation.
       return {
         tier: "perfect",
         correct: true,
@@ -1191,6 +1753,8 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
         helpfulInfo: null, // never remediation — trivia only
         trivia: pickTrivia(exercise, ctx, date),
         given,
+        reason: null,
+        correction: null,
       };
     }
 
@@ -1203,6 +1767,8 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
           outcome.note ?? exercise.explanation ?? entryLine(exercise),
         trivia: null,
         given,
+        reason: null,
+        correction: null,
       };
     }
 
@@ -1213,6 +1779,8 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
       helpfulInfo: exercise.explanation ?? entryLine(exercise),
       trivia: null,
       given,
+      reason: outcome.rejection?.reason ?? null,
+      correction: outcome.rejection?.correction ?? null,
     };
   };
 }
