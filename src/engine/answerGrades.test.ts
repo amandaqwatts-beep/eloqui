@@ -1357,6 +1357,107 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   ok("sweep: extension 1 visibly fires — unexplained near-misses count as right", sweepRight > 0, sweepRight);
 }
 
+// ── OWNER BUG 2026-12-13: trivia gated by the taught-through position ──────
+{
+  // Lesson-1 live play: a quizzed aside served lesson-52's "Spot the sum core
+  // inside the compound: ab-sum…" — item-tied matching (the tokens est/sunt)
+  // spanned the WHOLE book's tips, so lore from untaught lessons surfaced.
+  // The gate now bounds ring (a) tips, ring (b) keyword-widened topics and
+  // ring (c) grammar-index lore by the host lesson's taught-through position;
+  // culture lanes (bundle tips, general banks) stay open by ruling.
+  const lesson1 = latinLessons.find((l) => l.id === 1) as Lesson;
+  const lesson52 = latinLessons.find((l) => l.id === 52) as Lesson;
+  const AB_SUM = "Spot the sum core inside the compound";
+  ok(
+    "gate context: the ab-sum tip is lesson-52 lore and lesson 1 drills est",
+    (lesson52.teachingSteps ?? []).some((s) => (s.tip ?? "").includes(AB_SUM)) &&
+      (lesson1.vocabulary ?? []).some((v) => v.latin === "est"),
+  );
+
+  // The owner's sighting shape: an exercise on "est" at lesson 1.
+  const estEx: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: est.",
+    answer: "he is",
+    acceptableAnswers: ["he is"],
+    vocabLatin: "est",
+    sourceGloss: "he is",
+  };
+  let earlyClean = true;
+  let earlyNonEmpty = true;
+  let earlyDeterministic = true;
+  for (let i = 0; i < 240; i++) {
+    const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    const g1 = buildGradeChecker({ date, lesson: lesson1 })({
+      exercise: estEx,
+      given: "he is",
+      kind: "typed",
+    });
+    const g2 = buildGradeChecker({ date, lesson: lesson1 })({
+      exercise: estEx,
+      given: "he is",
+      kind: "typed",
+    });
+    if ((g1.trivia ?? "").includes(AB_SUM)) earlyClean = false;
+    if (g1.trivia === null || g1.trivia.length === 0) earlyNonEmpty = false;
+    if (g1.trivia !== g2.trivia) earlyDeterministic = false;
+  }
+  ok("taught-through: the ab-sum compound tip NEVER serves at lesson 1", earlyClean);
+  ok("taught-through: lesson-1 asides stay non-empty (other rings cover)", earlyNonEmpty);
+  ok("taught-through: same day → same pick at lesson 1", earlyDeterministic);
+
+  // At lesson 52 — where absum itself is taught — the same item's tied pool
+  // admits the tip again (the seeded rotation surfaces it on some days).
+  let lateSeesIt = false;
+  for (let i = 0; i < 365; i++) {
+    const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    const g = buildGradeChecker({ date, lesson: lesson52 })({
+      exercise: estEx,
+      given: "he is",
+      kind: "typed",
+    });
+    if ((g.trivia ?? "").includes(AB_SUM)) lateSeesIt = true;
+  }
+  ok("taught-through: at lesson 52 the tip's own lesson serves it again", lateSeesIt);
+
+  // Ring (b)/(c) gate: with a lesson-1 host, grammar-index lore from topics
+  // whose earliest teaching lesson is beyond lesson 1 never serves (keyword
+  // ties and the general pool's definition shelf both shed untaught topics).
+  const untaughtDefs = new Set(
+    GRAMMAR_INDEX.filter(
+      (t) =>
+        t.definition.length > 0 &&
+        t.relatedLessonIds.length > 0 &&
+        Math.min(...t.relatedLessonIds) > 1,
+    ).map((t) => t.definition),
+  );
+  ok("gate context: late topics exist with definitions to shed", untaughtDefs.size > 40);
+  const terraEx: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give one English meaning of "terra": ___',
+    answer: "earth",
+    acceptableAnswers: ["earth", "land"],
+    vocabLatin: "terra",
+    sourceGloss: "earth, land",
+  };
+  let noUntaughtDefs = true;
+  let defSweepNonEmpty = true;
+  for (let i = 0; i < 240; i++) {
+    const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    for (const ex of [estEx, terraEx]) {
+      const g = buildGradeChecker({ date, lesson: lesson1 })({
+        exercise: ex,
+        given: ex.acceptableAnswers?.[0] ?? "",
+        kind: "typed",
+      });
+      if (g.trivia === null || g.trivia.length === 0) defSweepNonEmpty = false;
+      if (untaughtDefs.has(g.trivia ?? "")) noUntaughtDefs = false;
+    }
+  }
+  ok("taught-through: lesson-1 asides never carry an untaught topic's definition", noUntaughtDefs);
+  ok("taught-through: asides stay non-empty across the two-item sweep", defSweepNonEmpty);
+}
+
 // ── Summary ───────────────────────────────────────────────────────────────
 console.log(`answerGrades.test: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
