@@ -1,6 +1,6 @@
 import type { Language } from "~/data/languages";
 export const APP_NAME = "Eloqui";
-export const SETTINGS_DEFAULTS = { aiEnabled: true, devMode: false } as const;
+export const SETTINGS_DEFAULTS = { aiEnabled: true, devMode: false, synthEngine: true } as const;
 export const LESSONS_PER_UNIT = 179;
 export const LESSONS_PER_UNIT_BY_LANGUAGE: Record<Language, number> = { latin: 179, greek: 0, hebrew: 0, english: 10 };
 export const LATIN_LESSONS = 179;

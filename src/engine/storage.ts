@@ -63,6 +63,11 @@ export const STORAGE_KEYS = {
   // convenience pointer feeding the menu's "Resume: Lesson N" affordance.
   // Not synced (device-local); clearAllData wipes it with the rest.
   LAST_LESSON: "verbum-last-lesson",
+  // In-house speech-synthesis engine switch (owner ruling 2026-12-13):
+  // Latin audio from OUR synth (speechSynth.ts) vs borrowed browser voices.
+  // Global like PRON_MODE (one toggle for the app); mirrored into
+  // verbum-settings-<lang>.synthEngine. clearAllData wipes it via the sweep.
+  SYNTH_ENGINE: "verbum-synth-engine",
 } as const;
 
 export const DIAGNOSTICS_SCHEMA_VERSION = 1;
@@ -130,14 +135,32 @@ export function getStoredMode(language: Language = "latin"): PronMode {
 }
 export function setStoredMode(mode: PronMode, language: Language = "latin"): void { saveJSON(STORAGE_KEYS.PRON_MODE, mode, language); }
 
+// ── In-house synth engine switch (owner ruling 2026-12-13) ──────
+// Global (unscoped) like PRON_MODE's Latin default: speech.ts reads this on
+// every speakLatin to route through speechSynth.ts or the Web-Speech ladder.
+export function getStoredSynthEngine(): boolean {
+  const stored = loadJSON<boolean | null>(STORAGE_KEYS.SYNTH_ENGINE, null);
+  return typeof stored === "boolean" ? stored : SETTINGS_DEFAULTS.synthEngine;
+}
+export function setStoredSynthEngine(enabled: boolean): void {
+  saveJSON(STORAGE_KEYS.SYNTH_ENGINE, enabled);
+}
+
 export function loadSettings(language: Language = "latin"): VerbumSettings {
   const stored = loadJSON<Partial<VerbumSettings> | null>(STORAGE_KEYS.SETTINGS, null, language);
   const pronMode = stored?.pronMode === "classical" || stored?.pronMode === "ecclesiastical" ? stored.pronMode : getStoredMode(language);
-  return { pronMode, aiEnabled: typeof stored?.aiEnabled === "boolean" ? stored.aiEnabled : SETTINGS_DEFAULTS.aiEnabled, devMode: typeof stored?.devMode === "boolean" ? stored.devMode : SETTINGS_DEFAULTS.devMode };
+  const synthEngine = typeof stored?.synthEngine === "boolean" ? stored.synthEngine : getStoredSynthEngine();
+  return {
+    pronMode,
+    aiEnabled: typeof stored?.aiEnabled === "boolean" ? stored.aiEnabled : SETTINGS_DEFAULTS.aiEnabled,
+    devMode: typeof stored?.devMode === "boolean" ? stored.devMode : SETTINGS_DEFAULTS.devMode,
+    synthEngine,
+  };
 }
 export function saveSettings(settings: VerbumSettings, language: Language = "latin"): void {
   saveJSON(STORAGE_KEYS.SETTINGS, settings, language);
   saveJSON(STORAGE_KEYS.PRON_MODE, settings.pronMode, language);
+  saveJSON(STORAGE_KEYS.SYNTH_ENGINE, settings.synthEngine);
 }
 export function loadAccuracy(language: Language = "latin"): AccuracyEntry[] { return loadJSON(STORAGE_KEYS.ACCURACY, [], language); }
 export function saveAccuracy(entries: AccuracyEntry[], language: Language = "latin"): void { saveJSON(STORAGE_KEYS.ACCURACY, entries, language); }

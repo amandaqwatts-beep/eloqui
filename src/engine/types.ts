@@ -91,6 +91,10 @@ export interface VerbumSettings {
   pronMode: "ecclesiastical" | "classical";
   aiEnabled: boolean;
   devMode: boolean;
+  /** In-house speech-synthesis engine (owner ruling 2026-12-13): Latin audio
+   *  rendered by OUR synth (speechSynth.ts) instead of borrowed browser
+   *  voices; the Web-Speech ladder stays as fallback. Default ON. */
+  synthEngine: boolean;
 }
 
 /** Per-concept accuracy persisted for adaptive practice. */
