@@ -155,14 +155,13 @@ export default function SleepAudioScreen({
   // ── Session state machine ───────────────────────────────────────
   const [phase, setPhase] = useState<"setup" | "session">("setup");
   const [paused, setPaused] = useState(false);
-  const [sessionKey, setSessionKey] = useState(0); // bump = start / resume
+  const [sessionKey, setSessionKey] = useState(0); // bump = start
   const [loopState, setLoopState] = useState<AudioLoopState>({
     playing: false,
+    paused: false,
     currentItemIndex: 0,
     currentRepeat: 0,
   });
-  const [resumeFrom, setResumeFrom] = useState(0); // absolute item index (0 = start)
-  const [resumeRemainingMs, setResumeRemainingMs] = useState<number | undefined>(undefined);
   const [planMs, setPlanMs] = useState(0); // planned duration, drives autoStopAfterMs
   const [now, setNow] = useState(() => Date.now()); // 1 s tick during the session
 
@@ -173,8 +172,6 @@ export default function SleepAudioScreen({
   const planMsRef = useRef(0);
   const segmentStartRef = useRef(0); // wall clock at last start/resume
   const accumulatedMsRef = useRef(0); // listening ms before the current segment
-  const baseIndexRef = useRef(0); // absolute offset of the sliced player's item 0
-  const pausedRemainingRef = useRef(0);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   // ── Wake lock (spec §7.2): guarded, never throws; iOS rejects silently. ──
@@ -203,7 +200,7 @@ export default function SleepAudioScreen({
       if (recordedRef.current) return;
       recordedRef.current = true;
       const st = playerRef.current?.getState() ?? { currentItemIndex: 0 };
-      const items = Math.max(1, baseIndexRef.current + st.currentItemIndex + 1);
+      const items = Math.max(1, st.currentItemIndex + 1);
       const durationSec = completed
         ? Math.round(planMsRef.current / 1000)
         : Math.max(1, Math.round((accumulatedMsRef.current + (Date.now() - segmentStartRef.current)) / 1000));
@@ -224,24 +221,21 @@ export default function SleepAudioScreen({
 
   const handleTimerComplete = useCallback(() => finalize(true), [finalize]);
 
-  // ── Player: recreated only on start/resume inputs. onComplete is a stable
-  // callback (via finalize), so the identity changes only when the inputs do.
-  const sessionItems = useMemo(
-    () => (resumeFrom > 0 ? playlist.items.slice(resumeFrom) : playlist.items),
-    [playlist.items, resumeFrom],
-  );
+  // ── Player: one instance per session. Pause/resume are the controller's
+  // native pair (audioCore): the deadline and the queue position freeze
+  // in place — no stop-and-recreate slicing anymore.
   const player = useMemo(
     () =>
       createAudioLoop({
-        items: sessionItems,
+        items: playlist.items,
         repeatEach: prefs.repeatEach,
         pauseBetweenMs: prefs.pauseMs,
-        autoStopAfterMs: resumeRemainingMs ?? planMs,
+        autoStopAfterMs: planMs,
         rate: SPEECH_SLEEP_RATE, // voice-tts P3: passive listening runs a touch slower
         pronMode,
         onComplete: handleTimerComplete,
       }),
-    [sessionItems, prefs.repeatEach, prefs.pauseMs, resumeRemainingMs, planMs, pronMode, handleTimerComplete],
+    [playlist.items, prefs.repeatEach, prefs.pauseMs, planMs, pronMode, handleTimerComplete],
   );
   useEffect(() => {
     playerRef.current = player;
@@ -278,7 +272,7 @@ export default function SleepAudioScreen({
       if (startedRef.current && !recordedRef.current) {
         recordedRef.current = true;
         const st = playerRef.current?.getState() ?? { currentItemIndex: 0 };
-        const items = Math.max(1, baseIndexRef.current + st.currentItemIndex + 1);
+        const items = Math.max(1, st.currentItemIndex + 1);
         const durationSec = Math.max(
           1,
           Math.round((accumulatedMsRef.current + (Date.now() - segmentStartRef.current)) / 1000),
@@ -300,9 +294,6 @@ export default function SleepAudioScreen({
     planMsRef.current = dur * 60_000;
     setPlanMs(dur * 60_000);
     accumulatedMsRef.current = 0;
-    baseIndexRef.current = 0;
-    setResumeFrom(0);
-    setResumeRemainingMs(undefined);
     recordedRef.current = false;
     startedRef.current = true;
     segmentStartRef.current = Date.now();
@@ -314,29 +305,24 @@ export default function SleepAudioScreen({
   }, [speechOk, playlist.items.length, customMin, prefs.durationMin, updatePrefs, requestWakeLock]);
 
   const handlePause = useCallback(() => {
-    const st = playerRef.current?.getState();
-    pausedRemainingRef.current = st?.remainingMs ?? 0;
     accumulatedMsRef.current += Date.now() - segmentStartRef.current;
     segmentStartRef.current = Date.now(); // paused segment contributes ~0 later
-    playerRef.current?.stop();
+    playerRef.current?.pause();
     void releaseWakeLock();
     setPaused(true);
   }, [releaseWakeLock]);
 
   const handleResume = useCallback(() => {
-    if (pausedRemainingRef.current < 1000) {
+    // The controller froze the deadline at pause; below ~1 s left, complete.
+    const remaining = playerRef.current?.getState().remainingMs ?? 0;
+    if (remaining < 1000) {
       finalize(true); // the deadline effectively arrived while paused
       return;
     }
-    const st = playerRef.current?.getState() ?? { currentItemIndex: 0 };
-    const abs = baseIndexRef.current + st.currentItemIndex;
-    baseIndexRef.current = abs;
-    setResumeFrom(abs);
-    setResumeRemainingMs(pausedRemainingRef.current);
     segmentStartRef.current = Date.now();
-    setPaused(false);
+    playerRef.current?.resume();
     void requestWakeLock();
-    setSessionKey((k) => k + 1);
+    setPaused(false);
   }, [finalize, requestWakeLock]);
 
   const handleStop = useCallback(() => {
@@ -346,10 +332,10 @@ export default function SleepAudioScreen({
 
   // ── Render ──────────────────────────────────────────────────────
   if (phase === "session") {
-    const itemIndex = Math.min(Math.max(loopState.currentItemIndex, 0), sessionItems.length - 1);
-    const current = sessionItems[itemIndex];
+    const itemIndex = Math.min(Math.max(loopState.currentItemIndex, 0), playlist.items.length - 1);
+    const current = playlist.items[itemIndex];
     const remainingMs = paused
-      ? pausedRemainingRef.current
+      ? (loopState.remainingMs ?? 0)
       : loopState.endsAt !== undefined
         ? Math.max(0, loopState.endsAt - now)
         : planMsRef.current;
@@ -365,7 +351,7 @@ export default function SleepAudioScreen({
           )}
         </div>
         <p className="mt-8 text-sm text-cream-400">
-          Item {baseIndexRef.current + itemIndex + 1} of {playlist.items.length} · repeat{" "}
+          Item {itemIndex + 1} of {playlist.items.length} · repeat{" "}
           {Math.max(1, loopState.currentRepeat)} of {prefs.repeatEach}
         </p>
         <p className="mt-2 text-2xl font-bold tabular-nums text-gold-300">

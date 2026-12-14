@@ -70,7 +70,9 @@ export default function ReadingPassage({ exercise, pronMode, onComplete, rate }:
               // Chunked read-aloud (voice-tts P3/G6): break the passage into
               // sentence/line-bounded chunks and queue them end-to-end so it
               // flows as one reading instead of one (possibly truncated) long
-              // utterance — still through the mode's voice ladder.
+              // utterance — through the ONE voice stage (audio-overhaul-v2
+              // Part 2): our synth (length + stress honored) when active, the
+              // mode-matched ladder otherwise.
               speakSequentially(chunkTextForSpeech(exercise.passage), {
                 language: "latin",
                 mode: pronMode,

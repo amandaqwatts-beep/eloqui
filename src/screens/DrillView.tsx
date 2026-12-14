@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { getPronunciation, type PronMode } from "~/lib/pronunciation";
-import { speakLatin, isSynthEngineActive, exportLatinWav } from "~/engine/speech";
+import Speaker from "~/components/Speaker";
 import type { DrillCard, DrillKind } from "~/lib/drillUtils";
 import WindowFrame from "~/components/WindowFrame";
 
@@ -34,11 +34,6 @@ export default function DrillView({
   const [missed, setMissed] = useState<DrillCard[]>([]);
   const [streak, setStreak] = useState(0);
   const [done, setDone] = useState(false);
-  // In-house synth engine (owner ruling 2026-12-13): 🔊/⬇ on Latin cards.
-  // Mounted flag keeps SSR/hydration honest (hidden until client-confirmed).
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const synthOn = mounted && isSynthEngineActive();
   const card = cards[index];
 
   // Origin-aware breadcrumb origin (§1.3): "Back to Review" → "Review",
@@ -178,31 +173,22 @@ export default function DrillView({
             </p>
             <p className="mb-2 text-sm font-semibold text-burgundy-600">{instruction}</p>
             <p className="text-3xl font-black text-burgundy-900">{card.prompt}</p>
-            {isLatinPrompt && synthOn && (
-              <div
-                className="mt-3 flex items-center justify-center gap-3 text-sm"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  onClick={() => speakLatin(card.prompt, pronMode)}
-                  aria-label={`Hear ${card.prompt}`}
-                  className="text-base"
-                  title="Hear the Latin (our synthesized voice)"
-                >
-                  🔊
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportLatinWav(card.prompt, pronMode)}
-                  aria-label={`Export ${card.prompt} audio as .wav`}
-                  title={`Export ${card.prompt} as .wav`}
-                  className="text-sm font-semibold text-burgundy-600 hover:text-burgundy-800"
-                >
-                  ⬇ Export .wav
-                </button>
-              </div>
-            )}
+            {/* Unified Speaker (audio-overhaul-v2 Parts 1+2): 🔊 + ⬇ on every
+                card — Latin prompts use our synth when active (macron length +
+                stress, export rides along), English prompts speak the ladder.
+                QA pass found cards with no 🔊; every card now speaks. */}
+            <div
+              className="mt-3 flex items-center justify-center gap-3 text-sm"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Speaker
+                text={card.prompt}
+                lang={isLatinPrompt ? "latin" : "english"}
+                pronMode={pronMode}
+                size="lg"
+                label={`Hear ${card.prompt}`}
+              />
+            </div>
             {cardPron && (
               <p className="mt-2 text-sm italic text-gray-400">{cardPron}</p>
             )}

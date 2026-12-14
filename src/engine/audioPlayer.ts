@@ -1,4 +1,24 @@
-import { speakLatin, speakEnglish, stopSpeech, isSynthPlaying } from "~/engine/speech";
+/**
+ * audioPlayer.ts — the LISTEN-AND-LEARN loop, now a thin adapter over the ONE
+ * playback core (audioCore.ts — audio-overhaul-v2 Parts 1+2). The public API
+ * (createAudioLoop / AudioLoopConfig / AudioLoopState) is unchanged so
+ * AudioPlayerScreen + SleepAudioScreen compile untouched; the ENGINE is the
+ * unified controller:
+ *
+ *   - Completion is EVENT-driven (the current item's VoiceHandle resolves),
+ *     not a `speechSynthesis.speaking` poll. The old poll was the English
+ *     regression after #156 (Part 1): its done-check saw `speaking === false`
+ *     while an English utterance was still pending on a cold remote voice and
+ *     cut the item before it sounded; for synth items it consulted a guessed
+ *     `isSynthPlaying()` window instead of the buffer's actual end.
+ *   - The loop is therefore synth-aware BY CONSTRUCTION: Latin items play our
+ *     in-house voice (speechSynth.ts) when the engine is active; English items
+ *     play the ladder; both report their real end the same way.
+ *   - pause()/resume() are native (the controller freezes the deadline and the
+ *     queue position), so Sleep Audio's pause no longer tears down the player.
+ */
+
+import { createPlayback, toSpeechItem, type PlaybackProfile, type SpeechItem } from "~/engine/audioCore";
 import type { LatinMode } from "~/engine/ipaConverter";
 
 export interface AudioLoopItem { text: string; language: "latin" | "english" }
@@ -7,8 +27,8 @@ export interface AudioLoopItem { text: string; language: "latin" | "english" }
  * Cleanup contract: the loop does NOT self-clean. Consumers MUST call
  * `stop()` on unmount (see AudioPlayerScreen's effect pattern) — navigation
  * away ⇒ unmount ⇒ stop() ⇒ audio stops and timers clear. `stop()` is
- * idempotent, and `start()` calls `stop()` first, so StrictMode double-mount
- * is safe (existing behavior, sleep-audio-design.md §11).
+ * idempotent, and `start()` cancels any in-flight audio first, so
+ * StrictMode double-mount is safe (existing behavior, sleep-audio-design.md §11).
  */
 export interface AudioLoopConfig {
   items: (string | AudioLoopItem)[];
@@ -22,106 +42,63 @@ export interface AudioLoopConfig {
   autoStopAfterMs?: number;
   /** NEW: fires once when the DEADLINE stops the loop — never on manual `stop()`. */
   onComplete?: () => void;
-  /** NEW: threaded to `speakLatin` (default "ecclesiastical"); fixes the Listen gap too. */
+  /** NEW: threaded to the voice stage (default "ecclesiastical"); fixes the Listen gap too. */
   pronMode?: LatinMode;
 }
 
 export interface AudioLoopState {
   playing: boolean;
+  /** NEW (audioCore): true between pause() and resume(). */
+  paused: boolean;
   currentItemIndex: number;
   currentRepeat: number;
   language?: "latin" | "english";
   /** NEW: wall-clock deadline set in `start()` when `autoStopAfterMs` present. */
   endsAt?: number;
-  /** NEW: computed on read — `max(0, endsAt − now)`; undefined when no timer. */
+  /** NEW: computed on read — `max(0, endsAt − now)`; frozen while paused. */
   remainingMs?: number;
 }
 
-export function createAudioLoop(config: AudioLoopConfig) {
-  const repeat = Math.max(1, config.repeatEach ?? 3), pause = Math.max(0, config.pauseBetweenMs ?? 800);
-  const items = config.items.map(i => typeof i === "string" ? ({ text: i, language: "latin" as const }) : i);
-  let state: AudioLoopState = { playing: false, currentItemIndex: 0, currentRepeat: 0 };
-  let timer: number | undefined;
-  const listeners = new Set<(s: AudioLoopState) => void>();
-  // remainingMs is derived on every read (spec §4) so the countdown is live
-  // without a new emit cadence — the screen re-reads getState() on its own.
-  const withRemaining = (s: AudioLoopState): AudioLoopState => (
-    s.endsAt === undefined
-      ? { ...s, remainingMs: undefined }
-      : { ...s, remainingMs: Math.max(0, s.endsAt - Date.now()) }
+function normalizeItems(items: (string | AudioLoopItem)[]): (string | SpeechItem)[] {
+  return items.map((i) =>
+    typeof i === "string"
+      ? i
+      : toSpeechItem({ text: i.text, lang: i.language === "english" ? "english" : "latin" }),
   );
-  const emit = () => listeners.forEach(cb => cb(withRemaining(state)));
-  const stop = () => {
-    stopSpeech();
-    if (timer) window.clearTimeout(timer);
-    timer = undefined;
-    // endsAt cleared (spec §4): a stopped loop reports no remaining time.
-    state = { ...state, playing: false, currentRepeat: 0, language: undefined, endsAt: undefined };
-    emit();
+}
+
+export function createAudioLoop(config: AudioLoopConfig) {
+  const profile: PlaybackProfile = {
+    repeatEach: config.repeatEach,
+    pauseBetweenMs: config.pauseBetweenMs,
+    loopForever: config.loopForever,
+    rate: config.rate,
+    autoStopAfterMs: config.autoStopAfterMs,
+    onComplete: config.onComplete,
+    pronMode: config.pronMode,
   };
-  const speak = () => {
-    if (!state.playing || !items.length) return;
-    const item = items[state.currentItemIndex];
-    state.currentRepeat++;
-    state.language = item.language;
-    emit();
-    if (item.language === "english") speakEnglish(item.text, config.rate);
-    else speakLatin(item.text, config.pronMode ?? "ecclesiastical", config.rate);
-    const done = () => {
-      if (!state.playing) return;
-      // Boundary stop, not fade (§4): poll only calls done() once the current
-      // utterance has finished (speechSynthesis.speaking === false), so a word
-      // is never cut mid-utterance — overshoot ≤ one utterance (~2–4 s).
-      // No fadeOutMs in v1: cancel() is inherently abrupt and per-utterance
-      // volume ramping via onboundary is flaky across WebKit/Blink (documented
-      // as future polish). The deadline stop is the "auto-stop" the owner asked for.
-      if (state.endsAt !== undefined && Date.now() >= state.endsAt) {
-        state.playing = false;
-        state.currentRepeat = 0;
-        emit();
-        config.onComplete?.();
-        return;
-      }
-      if (state.currentRepeat < repeat) { timer = window.setTimeout(speak, pause); return; }
-      if (state.currentItemIndex + 1 < items.length) {
-        state.currentItemIndex++;
-        state.currentRepeat = 0;
-        timer = window.setTimeout(speak, pause);
-      } else if (config.loopForever) {
-        state.currentItemIndex = 0;
-        state.currentRepeat = 0;
-        timer = window.setTimeout(speak, pause);
-      } else {
-        state.playing = false;
-        state.currentRepeat = 0;
-        emit();
-      }
-    };
-    const poll = () => {
-      if (!state.playing) return;
-      // Synth-engine aware (owner ruling 2026-12-13): with speakLatin playing
-      // OUR AudioBuffer, speechSynthesis.speaking is false the whole time —
-      // only treat the utterance as done when BOTH sources are silent.
-      if (!window.speechSynthesis.speaking && !isSynthPlaying()) done();
-      else timer = window.setTimeout(poll, 80);
-    };
-    timer = window.setTimeout(poll, 100);
-  };
+  const controller = createPlayback({ items: normalizeItems(config.items), profile });
   return {
-    start: () => {
-      if (typeof window === "undefined" || !items.length) return;
-      stop();
-      state = {
-        playing: true,
-        currentItemIndex: 0,
-        currentRepeat: 0,
-        endsAt: config.autoStopAfterMs ? Date.now() + config.autoStopAfterMs : undefined,
+    start: controller.start,
+    stop: controller.stop,
+    pause: controller.pause,
+    resume: controller.resume,
+    setRate: controller.setRate,
+    setLoopForever: controller.setLoopForever,
+    getState: () => {
+      const s = controller.getState();
+      const loopState: AudioLoopState = {
+        playing: s.playing,
+        paused: s.paused,
+        currentItemIndex: s.currentItemIndex,
+        currentRepeat: s.currentRepeat,
+        language: s.language,
+        endsAt: s.endsAt,
+        remainingMs: s.remainingMs,
       };
-      emit();
-      speak();
+      return loopState;
     },
-    stop,
-    getState: () => withRemaining(state),
-    onStateChange: (cb: (s: AudioLoopState) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
+    onStateChange: (cb: (s: AudioLoopState) => void) =>
+      controller.onStateChange((s) => cb({ ...s })),
   };
 }

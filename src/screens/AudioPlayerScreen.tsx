@@ -19,6 +19,7 @@ export default function AudioPlayerScreen({ lessons, unlockedLessons, onBack }: 
   const [includeEnglish, setIncludeEnglish] = useState(true);
   const [state, setState] = useState<AudioLoopState>({
     playing: false,
+    paused: false,
     currentItemIndex: 0,
     currentRepeat: 0,
   });
@@ -164,10 +165,16 @@ export default function AudioPlayerScreen({ lessons, unlockedLessons, onBack }: 
             </div>
             <div className="flex justify-center gap-3">
               <button
-                onClick={() => (state.playing ? player.stop() : player.start())}
+                onClick={() =>
+                  state.playing && !state.paused
+                    ? player.pause()
+                    : state.paused
+                      ? player.resume()
+                      : player.start()
+                }
                 className="rounded-xl bg-burgundy-800 px-8 py-4 text-xl font-black text-white"
               >
-                {state.playing ? "⏸ Pause" : "▶ Play"}
+                {state.playing && !state.paused ? "⏸ Pause" : state.paused ? "▶ Resume" : "▶ Play"}
               </button>
               <button
                 onClick={player.stop}
