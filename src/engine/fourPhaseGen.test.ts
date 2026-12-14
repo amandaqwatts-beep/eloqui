@@ -290,6 +290,58 @@ function countPeriods(s: string): number {
   return (s.match(/\./g) ?? []).length;
 }
 
+// ── OWNER BUG 2026-12-13: the concept card offers/corrects LATIN words ────
+test("concept card: lesson-1 recognition asks a LATIN word and answers Latin", () => {
+  // The owner sighting: the lesson-1 card's pool mixed Latin headwords with
+  // English concept terms ("nominative") and could correct an English term —
+  // contradicting the prompt "Which Latin word appears in this lesson's
+  // concept?". The pool is now qualified against the lesson's captured Latin
+  // forms (vocab headwords, declension-chart FORM columns, <em> Latin runs).
+  const l1 = lessonOf(1);
+  const englishTerms = new Set([
+    "nominative", "subject", "declension", "sentence", "latin", "change",
+    "earth", "model", "lands", "genitive", "dative", "ablative", "accusative",
+    "function", "possession",
+  ]);
+  let cardsSeen = 0;
+  for (let s = 0; s < 200; s++) {
+    for (const ex of generateFallbackExercises(l1, 4, "mixed", "latin", undefined, `bug-s${s}`)) {
+      if (ex.prompt !== "Which Latin word appears in this lesson's concept?") continue;
+      cardsSeen++;
+      const correct = ex.options?.[ex.correctIndex ?? -1];
+      ok(
+        correct === "terra" || correct === "terrae",
+        `lesson-1 card corrects a captured Latin word, got "${correct}"`,
+      );
+      for (const o of ex.options ?? []) {
+        ok(
+          !englishTerms.has(o),
+          `lesson-1 card option is Latin, got English "${o}"`,
+        );
+      }
+    }
+  }
+  ok(cardsSeen > 0, "the recognition card still appears across the seed sweep");
+});
+
+test("concept card: no Latin word qualifies → the card is skipped honestly", () => {
+  // A lesson whose concept carries no captured Latin form gets the honest
+  // comprehension fallback, never a "Which Latin word…" question.
+  const synthetic: Lesson = {
+    id: 9999,
+    title: "Test: English-only concept",
+    concept: "The verb shows action in the sentence, and the noun names its subject.",
+    exercises: [],
+  };
+  for (const ex of generateFallbackExercises(synthetic, 3, "mixed", "latin")) {
+    eq(
+      ex.prompt,
+      "Which of these best describes this lesson?",
+      "no-Latin lesson falls to the comprehension card",
+    );
+  }
+});
+
 // ── Summary ──────────────────────────────────────────────────────────────
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

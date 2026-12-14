@@ -426,15 +426,21 @@ interface TriviaFact {
   text: string;
   /** Normalized alphanumeric tokens — the matcher matches item headwords. */
   tokens: Set<string>;
+  /** The source's ladder position, when the fact comes from lesson-sequenced
+   *  material: the Book-1 lesson the teaching tip lives in, or a grammar-index
+   *  topic's earliest teaching lesson (min relatedLessonIds). Undefined on
+   *  culture-bundle lore, footnote facts and mottoes — lanes without a ladder
+   *  position (culture is always acceptable per the owner ruling). */
+  lessonId?: number;
 }
 
-function fact(text: string): TriviaFact {
+function fact(text: string, lessonId?: number): TriviaFact {
   const tokens = new Set(
     normalizeAnswer(text)
       .split(/[^a-z0-9]+/)
       .filter((t) => t.length > 2),
   );
-  return { text, tokens };
+  return lessonId === undefined ? { text, tokens } : { text, tokens, lessonId };
 }
 
 /** Superscript footnote digits the printed headwords carry (the registry
@@ -875,7 +881,9 @@ function triviaBank(): TriviaBank {
   const itemFacts: TriviaFact[] = [];
   for (const lesson of LATIN_LESSONS_VALUE) {
     for (const step of lesson.teachingSteps ?? []) {
-      if (step.tip) itemFacts.push(fact(step.tip));
+      // Book-1 tips carry their lesson's ladder position — the taught-through
+      // gate in pickTrivia blocks tips from lessons beyond the host lesson.
+      if (step.tip) itemFacts.push(fact(step.tip, lesson.id));
     }
   }
   for (const bundle of Object.values(CULTURE_TEACHING)) {
@@ -883,8 +891,14 @@ function triviaBank(): TriviaBank {
       if (step.tip) itemFacts.push(fact(step.tip));
     }
   }
+  // Grammar-index definitions carry their earliest teaching lesson (min
+  // relatedLessonIds; empty lists stay untagged — unverifiable, not known
+  // untaught) so ring (c) can shed untaught lore the same way.
   const topicDefs = GRAMMAR_INDEX.filter((t) => t.definition).map((t) =>
-    fact(t.definition),
+    fact(
+      t.definition,
+      t.relatedLessonIds.length > 0 ? Math.min(...t.relatedLessonIds) : undefined,
+    ),
   );
   const generalFacts: TriviaFact[] = [];
   for (const bundle of Object.values(CULTURE_TEACHING)) {
@@ -1002,6 +1016,26 @@ function pickTrivia(
     return pool[Math.floor(rng() * pool.length)].text;
   };
 
+  // ── OWNER BUG 2026-12-13: the taught-through gate ────────────────────────
+  // A lesson-1 quizzed aside served lesson-52's "Spot the sum core inside the
+  // compound: ab-sum…" — item-tied matching (the token "est"/"sum") spanned
+  // the WHOLE book's tips, so lore from untaught lessons surfaced. The
+  // selection is now gated by the host lesson's taught-through position:
+  // item-tied first (the item is taught by definition), then lesson/topic-
+  // SCOPED lore, then general culture — and lore tagged with a ladder
+  // position beyond the host lesson never serves. Culture lanes (bundle tips,
+  // general banks), footnote facts and mottoes carry no ladder position and
+  // are always acceptable. Without a host lesson the gate cannot measure
+  // position and stays permissive.
+  const ceiling =
+    ctx.lesson && Number.isFinite(ctx.lesson.id) ? ctx.lesson.id : null;
+  const taughtTip = (f: TriviaFact): boolean =>
+    f.lessonId === undefined || ceiling === null || f.lessonId <= ceiling;
+  const topicTaught = (t: GrammarTopic): boolean =>
+    ceiling === null ||
+    t.relatedLessonIds.length === 0 ||
+    t.relatedLessonIds.some((id) => id <= ceiling);
+
   // The Book-2 spine section the drilled item belongs to (mottoes + the
   // section's grammar-index lore key off it); null on Book 1.
   const sectionPrefix =
@@ -1017,12 +1051,13 @@ function pickTrivia(
   const a0 = pickFrom(footnotePool);
   if (a0) return a0;
 
-  // Ring (a) — item-tied: captured tips naming the item; then the host
-  // lesson's own captured tips (Book 1's teaching-step lore); then the host
-  // Book-2 section's boxed mottoes (verbatim quote + source from the
-  // captures — the section's stand-in lore, since composed spine lessons
+  // Ring (a) — item-tied: captured tips naming the item (taught-through only);
+  // then the host lesson's own captured tips (Book 1's teaching-step lore);
+  // then the host Book-2 section's boxed mottoes (verbatim quote + source from
+  // the captures — the section's stand-in lore, since composed spine lessons
   // carry no teaching steps).
   const tied = bank.itemFacts.filter((f) => {
+    if (!taughtTip(f)) return false;
     for (const t of item) if (f.tokens.has(t)) return true;
     return false;
   });
@@ -1055,6 +1090,7 @@ function pickTrivia(
     (t) =>
       !baseTopics.includes(t) &&
       !sectionTopics.includes(t) &&
+      topicTaught(t) &&
       t.keywords.some((k) => {
         const kt = normKey(k);
         return kt.length > 2 && item.has(kt);
@@ -1074,7 +1110,7 @@ function pickTrivia(
   const ringC: TriviaFact[] = [
     ...bank.generalFacts,
     ...bank.generalCulture,
-    ...bank.topicDefs,
+    ...bank.topicDefs.filter((f) => taughtTip(f)),
   ];
   if (rng() < 0.7) {
     const b = pickFrom(ringB);

@@ -474,12 +474,64 @@ function extraDistractors(
 }
 
 /**
+ * The captured Latin forms of one lesson — vocabulary headwords, declension /
+ * conjugation table cells (inflected forms), and the concept's italicized
+ * Latin phrases (<em> runs, the concept's Latin-by-convention markup) — keyed
+ * macron-insensitively. OWNER BUG 2026-12-13: the concept-recognition card
+ * asks "Which LATIN word…", so only words provably Latin in the lesson's own
+ * captures may be offered or corrected; English concept prose ("nominative")
+ * never qualifies.
+ */
+function lessonLatinForms(lesson: Lesson): Set<string> {
+  const out = new Set<string>();
+  const add = (s: string | undefined | null) => {
+    if (!s) return;
+    for (const w of stripMacrons(s.toLowerCase()).split(/[^a-z]+/)) {
+      if (w.length >= 3) out.add(w);
+    }
+  };
+  for (const v of lesson.vocabulary ?? []) add(v.latin);
+  // Declension charts: the FORM columns only (Singular/Plural — the same
+  // header convention buildFillInBlank keys on). The case-name and Function
+  // columns are English labels ("Nominative", "subject") and would leak
+  // English into the Latin pool — the exact sighting in owner bug 2026-12-13.
+  const ref = lesson.referenceTable;
+  if (ref) {
+    const formCols: number[] = [];
+    ref.headers.forEach((h, i) => {
+      if (/singular|plural/i.test(h)) formCols.push(i);
+    });
+    for (const row of ref.rows) {
+      for (const i of formCols) add(row[i]);
+    }
+  }
+  if (lesson.conjugationTable) {
+    for (const row of lesson.conjugationTable.rows) {
+      add(row.singular);
+      add(row.plural);
+    }
+  }
+  for (const em of lesson.concept.match(/<em>([\s\S]*?)<\/em>/gi) ?? []) {
+    add(stripHtml(em));
+  }
+  return out;
+}
+
+/**
  * Basic word-order multiple choice built from the lesson's concept text.
  * When the concept contains an italicized Latin phrase (e.g. "<em>nauta non
  * orat</em>"), the question asks which word order is correct. Otherwise it
  * falls back to a recognition question over a Latin word that actually
  * appears in the concept (distractors come from other lessons, so exactly
  * one option is correct).
+ *
+ * OWNER BUG 2026-12-13: the Latin recognition question promises a LATIN word,
+ * but the raw concept scan also lifts English prose ("nominative") into the
+ * pool — the correct answer could be an English grammar term, contradicting
+ * the question. The pool is therefore qualified against the lesson's captured
+ * Latin forms (lessonLatinForms) when language is "latin": the card offers
+ * and corrects Latin words only, and when no Latin word qualifies the card is
+ * skipped entirely for the honest comprehension fallback below.
  */
 function buildConceptFallback(
   lesson: Lesson,
@@ -515,13 +567,23 @@ function buildConceptFallback(
   }
 
   // 2) Recognition MC: pick a Latin word from this lesson's concept.
-  const ownLatinWords = Array.from(
+  const ownWords = Array.from(
     new Set(
       (stripHtml(lesson.concept).match(/[a-zāēīōūĀĒĪŌŪ]+/gi) ?? []).filter(
         (w) => w.length >= 3 && !ENGLISH_STOPWORDS.has(w.toLowerCase()),
       ),
     ),
   );
+  // Latin qualification (owner bug 2026-12-13): the card asks for a LATIN
+  // word, so every offered/corrected word must be a captured Latin form of
+  // this lesson. The English track's prompt ("Which word from this lesson
+  // appears in its concept?") is honest as-is — its pool stays unfiltered.
+  const ownLatinWords =
+    language === "latin"
+      ? ownWords.filter((w) =>
+          lessonLatinForms(lesson).has(stripMacrons(w.toLowerCase())),
+        )
+      : ownWords;
   if (ownLatinWords.length === 0) {
     // Last resort: comprehension of the lesson's own title/subtitle.
     return {
