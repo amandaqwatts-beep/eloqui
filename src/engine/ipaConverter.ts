@@ -11,11 +11,17 @@
  * Algorithm:
  *   1. Normalize — lowercase, strip macrons (recording vowel length).
  *   2. Special cases — "Jesus"/"Iesus" and other irregulars.
- *   3. Character scan with lookahead — multi-character rules (ae, oe, au,
+ *   3. Character scan with lookahead — multi-character rules (ae, oe, au, ei,
  *      gn, sc, ti+vowel, qu, ph, th, ch) are matched before single letters.
  *   4. Syllabify the phoneme stream (maximal-onset principle).
  *   5. Stress — primary ˈ on the first of 2 syllables, otherwise penult if
  *      heavy (long vowel / diphthong / closed syllable), else antepenult.
+ *
+ * 2026-12-14 (owner ruling: word → IPA(accent) → speech IN-HOUSE): exports
+ * `planLatinWord`/`planLatinText` — the SAME tokenize/syllabify/stress pipeline
+ * exposed as structured syllable plans (phonemes + nucleus + length + stress)
+ * for `speechSynth.ts`. Stress stays captured here (Henle Grammar §§9–13 via
+ * the length data); the synth never re-derives it.
  */
 
 export type LatinMode = "ecclesiastical" | "classical";
@@ -111,6 +117,11 @@ function tokenize(letters: string[], long: boolean[], mode: LatinMode): Token[] 
     if (ch === "a" && next === "e") { tokens.push(vowelTok(mode === "classical" ? "aɪ̯" : "ɛ", true)); i += 2; continue; }
     if (ch === "o" && next === "e") { tokens.push(vowelTok(mode === "classical" ? "ɔɪ̯" : "ɛ", true)); i += 2; continue; }
     if (ch === "a" && next === "u") { tokens.push(vowelTok("au̯", true)); i += 2; continue; }
+    // ei — the fourth common diphthong (Henle Grammar §§3–4 diphthong list;
+    // added 2026-12-14 for the in-house speech engine so eius/dein stay ONE
+    // nucleus). Both modes glide ɛ→ɪ: the ecclesiastical e-i sequence reads
+    // the same in Italian phonology.
+    if (ch === "e" && next === "i") { tokens.push(vowelTok("ɛi̯", true)); i += 2; continue; }
 
     // --- qu ---
     if (ch === "q" && next === "u") { tokens.push(consTok(mode === "classical" ? "kʷ" : "kw")); i += 2; continue; }
@@ -292,4 +303,73 @@ export function latinToIPA(text: string, mode: LatinMode): string {
     .map((w) => convertWord(w, mode))
     .filter((w) => w.length > 0)
     .join(" ");
+}
+
+// ── Structured plans (2026-12-14, in-house speech engine) ─────────────
+// The same captured pipeline (normalize → tokenize → syllabify → stressIndex)
+// exposed as data so speechSynth.ts can time each phoneme. Zero re-derivation:
+// syllable structure and stress come from THIS module only.
+
+/** One syllable: phoneme IPA strings in order, the nucleus index, and stress. */
+export interface SyllablePlan {
+  /** Onset phonemes + nucleus + coda phonemes (IPA strings, in order). */
+  phonemes: string[];
+  /** Index of the vowel (or diphthong) inside `phonemes`. */
+  nucleusIndex: number;
+  /** True when the nucleus is a macron vowel or a diphthong (heavy by length). */
+  nucleusLong: boolean;
+  /** True when this syllable carries the word's primary stress. */
+  stressed: boolean;
+}
+
+export interface WordPlan {
+  syllables: SyllablePlan[];
+}
+
+/** Hand-structured twins of SPECIAL_WORDS (same captured special cases, as
+ *  data instead of a baked IPA string). Only specials that exist today. */
+const SPECIAL_PLANS: Record<string, WordPlan> = {
+  jesus: {
+    syllables: [
+      { phonemes: ["j", "ɛ"], nucleusIndex: 1, nucleusLong: false, stressed: true },
+      { phonemes: ["z", "u", "s"], nucleusIndex: 1, nucleusLong: false, stressed: false },
+    ],
+  },
+  iesus: {
+    syllables: [
+      { phonemes: ["j", "ɛ"], nucleusIndex: 1, nucleusLong: false, stressed: true },
+      { phonemes: ["z", "u", "s"], nucleusIndex: 1, nucleusLong: false, stressed: false },
+    ],
+  },
+};
+
+/** Plan one word (no whitespace), or null when it has no syllable structure. */
+export function planLatinWord(word: string, mode: LatinMode): WordPlan | null {
+  const { letters, long } = normalize(word);
+  if (letters.length === 0) return null;
+  const special = SPECIAL_PLANS[letters.join("")];
+  if (special !== undefined) return special;
+
+  const tokens = tokenize(letters, long, mode);
+  const sylls = syllabify(tokens);
+  if (sylls.length === 0) return null;
+  const idx = stressIndex(sylls);
+  const syllables: SyllablePlan[] = sylls.map((s, k) => {
+    const phonemes = s.onset.map((t) => t.ipa).concat(s.vowel.ipa, s.coda.map((t) => t.ipa));
+    return {
+      phonemes,
+      nucleusIndex: s.onset.length,
+      nucleusLong: s.vowel.long,
+      stressed: k === idx,
+    };
+  });
+  return { syllables };
+}
+
+/** Plan every whitespace-separated word of `text`; unparsable words → null. */
+export function planLatinText(text: string, mode: LatinMode): (WordPlan | null)[] {
+  return text
+    .split(/\s+/)
+    .filter((w) => w.length > 0)
+    .map((w) => planLatinWord(w, mode));
 }

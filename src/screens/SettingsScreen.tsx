@@ -155,6 +155,27 @@ export default function SettingsScreen({
                   Classical
                 </button>
               </div>
+              {/* In-house speech-synthesis engine (owner ruling 2026-12-13):
+                  our synthesized voice honors macron length and stress, and
+                  the same renderer exports .wav files for free. */}
+              <div className="mt-4 flex items-center justify-between gap-4 border-t border-burgundy-100 pt-4">
+                <div>
+                  <p className="font-semibold text-burgundy-900">
+                    Our synthesized voice
+                  </p>
+                  <p className="mt-0.5 text-sm text-gray-500">
+                    {settings.synthEngine
+                      ? "Latin audio is rendered in-house — with correct length and stress, and free .wav export"
+                      : "Browser voices render Latin audio"}
+                  </p>
+                </div>
+                <Toggle
+                  on={settings.synthEngine}
+                  onClick={() =>
+                    onUpdateSettings({ synthEngine: !settings.synthEngine })
+                  }
+                />
+              </div>
             </SectionCard>
             )}
 

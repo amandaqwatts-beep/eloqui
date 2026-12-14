@@ -1,4 +1,4 @@
-import { speakLatin, speakEnglish, stopSpeech } from "~/engine/speech";
+import { speakLatin, speakEnglish, stopSpeech, isSynthPlaying } from "~/engine/speech";
 import type { LatinMode } from "~/engine/ipaConverter";
 
 export interface AudioLoopItem { text: string; language: "latin" | "english" }
@@ -99,7 +99,10 @@ export function createAudioLoop(config: AudioLoopConfig) {
     };
     const poll = () => {
       if (!state.playing) return;
-      if (!window.speechSynthesis.speaking) done();
+      // Synth-engine aware (owner ruling 2026-12-13): with speakLatin playing
+      // OUR AudioBuffer, speechSynthesis.speaking is false the whole time —
+      // only treat the utterance as done when BOTH sources are silent.
+      if (!window.speechSynthesis.speaking && !isSynthPlaying()) done();
       else timer = window.setTimeout(poll, 80);
     };
     timer = window.setTimeout(poll, 100);
