@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { VerbumSettings } from "~/engine/types";
 import { ensureUserIdentity } from "~/engine/storage";
+import { isSynthEngineActive } from "~/engine/speech";
 import { BUG_REPORT_EMAIL } from "~/lib/bugReport";
 import WindowFrame from "~/components/WindowFrame";
 
@@ -66,6 +67,12 @@ export default function SettingsScreen({
 }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  // Voice card status (audio-overhaul-v2 Part 2): which voice actually serves
+  // audio. Mounted flag keeps SSR/hydration honest; isSynthEngineActive()
+  // resolves the REAL path (settings switch + a usable AudioContext).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const voiceOn = mounted && isSynthEngineActive();
   // Account identity (Phase 1): anonymous-only. The id lets a user attach a
   // second device (cross-device sync) before Phase 2 auth lands.
   const identity = typeof window !== "undefined" ? ensureUserIdentity() : null;
@@ -126,9 +133,13 @@ export default function SettingsScreen({
               )}
             </SectionCard>
 
-            {/* ── Pronunciation ─────────────────────────────────────── */}
+            {/* ── Listen (audio-overhaul-v2 Part 2: ONE section) ──────── */}
             {showPronunciation && (
-            <SectionCard title="Pronunciation">
+            <SectionCard title="Listen">
+              <p className="mb-3 text-sm text-gray-500">
+                How Latin words are pronounced across lessons, drills, and
+                listening.
+              </p>
               <div className="inline-flex rounded-full border border-burgundy-200 bg-burgundy-50/60 p-1 text-sm font-medium">
                 <button
                   type="button"
@@ -155,26 +166,22 @@ export default function SettingsScreen({
                   Classical
                 </button>
               </div>
-              {/* In-house speech-synthesis engine (owner ruling 2026-12-13):
-                  our synthesized voice honors macron length and stress, and
-                  the same renderer exports .wav files for free. */}
+              {/* ONE Voice card (owner ruling 12-14: no technical engine
+                  toggle for the learner). Shows which voice is active; the
+                  browser ladder is the silent fallback. */}
               <div className="mt-4 flex items-center justify-between gap-4 border-t border-burgundy-100 pt-4">
                 <div>
-                  <p className="font-semibold text-burgundy-900">
-                    Our synthesized voice
-                  </p>
+                  <p className="font-semibold text-burgundy-900">Voice</p>
                   <p className="mt-0.5 text-sm text-gray-500">
-                    {settings.synthEngine
-                      ? "Latin audio is rendered in-house — with correct length and stress, and free .wav export"
-                      : "Browser voices render Latin audio"}
+                    {voiceOn
+                      ? "Eloqui's own voice — correct length and stress, and free .wav export"
+                      : "Your browser's built-in voices"}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-400">
+                    If our voice can't play, Eloqui quietly falls back to your
+                    browser's voices.
                   </p>
                 </div>
-                <Toggle
-                  on={settings.synthEngine}
-                  onClick={() =>
-                    onUpdateSettings({ synthEngine: !settings.synthEngine })
-                  }
-                />
               </div>
             </SectionCard>
             )}

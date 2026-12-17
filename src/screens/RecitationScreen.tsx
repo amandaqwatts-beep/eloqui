@@ -24,8 +24,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lesson } from "~/data/latinLessons";
 import type { LatinMode } from "~/engine/ipaConverter";
-import { latinToSpeechText } from "~/engine/speechText";
-import { isTTSAvailable, speakOnce, stopSpeech } from "~/engine/speech";
+import { isTTSAvailable, stopSpeech } from "~/engine/speech";
+import { startVoice } from "~/engine/audioCore";
 import {
   buildRecitationItems,
   createRecitationSession,
@@ -37,7 +37,7 @@ import {
   type SelfRating,
 } from "~/engine/recitation";
 import { recordRecitationSession, type RecitationSessionSummary } from "~/engine/storage";
-import { RECITATION_DEFAULT_RATE, RECITATION_ONEND_FALLBACK_MS } from "~/data/settings";
+import { RECITATION_DEFAULT_RATE } from "~/data/settings";
 import { splitSentences } from "~/components/ReadingPassage";
 import WindowFrame from "~/components/WindowFrame";
 
@@ -98,7 +98,9 @@ export default function RecitationScreen({
   const [auto, setAuto] = useState<SelfRating | null>(null);
   const [ttsOk] = useState(() => isTTSAvailable());
   const [asr] = useState(() => asrAvailable());
-  const fallbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Chanted pacing: user rate control (audio-overhaul-v2 Part 2 — recitation
+   *  is a profile of the ONE playback core; 0.85 = the chanted default). */
+  const [pace, setPace] = useState(RECITATION_DEFAULT_RATE);
   const recordedRef = useRef(false);
   const sessionRef = useRef<RecitationSession | null>(null);
   sessionRef.current = session;
@@ -131,37 +133,21 @@ export default function RecitationScreen({
     if (first) setSource(first.key);
   }, [source, counts]);
 
-  /** Play the model line through the engine's speakOnce (mode-matched
-   *  grapheme string, RECITATION_DEFAULT_RATE, onEnd) + a screen-level
-   *  RECITATION_ONEND_FALLBACK_MS belt-and-braces. releasing `playing` once. */
+  /** Play the model line through the ONE playback core's voice stage
+   *  (audioCore.startVoice): our synth with macron length + §§9–13 stress when
+   *  active, the mode-matched ladder otherwise. `playing` releases on the
+   *  handle's REAL completion (end/error/15s internal fallback — no
+   *  screen-level timer anymore). Changing the rate replays the current line
+   *  at the new pace (playLine's identity feeds the auto-play effect). */
   const playLine = useCallback(
     (text: string) => {
       if (!ttsOk) return;
       stopSpeech();
-      if (fallbackTimer.current) {
-        clearTimeout(fallbackTimer.current);
-        fallbackTimer.current = undefined;
-      }
       setPlaying(true);
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        if (fallbackTimer.current) {
-          clearTimeout(fallbackTimer.current);
-          fallbackTimer.current = undefined;
-        }
-        setPlaying(false);
-      };
-      fallbackTimer.current = setTimeout(finish, RECITATION_ONEND_FALLBACK_MS);
-      speakOnce(latinToSpeechText(text, pronMode), {
-        language: "latin",
-        mode: pronMode,
-        rate: RECITATION_DEFAULT_RATE,
-        onEnd: finish,
-      });
+      const handle = startVoice({ text, lang: "latin" }, { mode: pronMode, rate: pace });
+      handle.whenEnded.then(() => setPlaying(false));
     },
-    [pronMode, ttsOk],
+    [pronMode, pace, ttsOk],
   );
 
   /** Auto-play the current line whenever the session lands on one
@@ -391,6 +377,25 @@ export default function RecitationScreen({
               <p className="mt-4 text-center font-bold text-burgundy-800">
                 {playing ? "🎧 Listening…" : "🗣️ Your turn — say it aloud"}
               </p>
+
+              {/* Chanted pacing: user rate control (audio-overhaul-v2 Part 2).
+                  A change replays the current line at the new pace. */}
+              <div className="mt-2 flex items-center justify-center gap-2 text-sm">
+                <span className="text-xs font-semibold text-gray-500">Pace</span>
+                {[0.75, 0.85, 1].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setPace(r)}
+                    aria-pressed={pace === r}
+                    className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                      pace === r ? "bg-gold-400 text-burgundy-950" : "bg-gray-100 text-burgundy-700 hover:bg-gray-200"
+                    }`}
+                  >
+                    {r}x
+                  </button>
+                ))}
+              </div>
 
               <div className="mt-3 flex justify-center gap-2">
                 <button
