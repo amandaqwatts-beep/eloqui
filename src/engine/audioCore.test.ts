@@ -23,7 +23,43 @@
  * on the sounding utterance and on pending ones. localStorage-backed settings
  * ride a Map fake (also pins the #156 settings migration, Part 1 suspect C).
  */
-import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test";
+//
+// Self-contained (no bun:test import) so `tsc --noEmit` stays at its
+// 7-error baseline. Run with:
+//   bun src/engine/audioCore.test.ts
+//
+export {}; // module marker — top-level await requires it
+
+let passed = 0;
+let failed = 0;
+async function test(name: string, fn: () => void | Promise<void>) {
+  resetEnv(); // was beforeEach — the identical reset before EVERY test
+  try {
+    await fn();
+    passed++;
+    console.log(`(pass) ${name}`);
+  } catch (e) {
+    failed++;
+    console.error(`(fail) ${name}`);
+    console.error(e);
+  }
+}
+/** Minimal expect stand-in — exactly the matchers this suite uses. */
+function expect(actual: unknown) {
+  const fail = (kind: string, expected: unknown) =>
+    new Error(`${kind}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  return {
+    toBe: (expected: unknown) => {
+      if (actual !== expected) throw fail("toBe", expected);
+    },
+    toEqual: (expected: unknown) => {
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) throw fail("toEqual", expected);
+    },
+    toBeGreaterThan: (expected: number) => {
+      if (typeof actual !== "number" || !(actual > expected)) throw fail("toBeGreaterThan", expected);
+    },
+  };
+}
 
 // ── Fake Chrome environment ─────────────────────────────────────
 
@@ -173,28 +209,19 @@ const fakeWindow = {
   clearTimeout,
 };
 
-let speech: typeof import("~/engine/speech");
-let audioCore: typeof import("~/engine/audioCore");
-let audioPlayer: typeof import("~/engine/audioPlayer");
-let storage: typeof import("~/engine/storage");
-
+// Fake environment installed BEFORE the production modules load (was
+// beforeAll); the modules are imported through it. `realWindow` is restored
+// after the suite (was afterAll).
 const realWindow = globalThis.window;
+(globalThis as Record<string, unknown>).window = fakeWindow;
+(globalThis as Record<string, unknown>).SpeechSynthesisUtterance = FakeSpeechSynthesisUtterance;
 
-beforeAll(async () => {
-  (globalThis as Record<string, unknown>).window = fakeWindow;
-  (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = FakeSpeechSynthesisUtterance;
-  speech = await import("~/engine/speech");
-  audioCore = await import("~/engine/audioCore");
-  audioPlayer = await import("~/engine/audioPlayer");
-  storage = await import("~/engine/storage");
-});
+const speech = await import("~/engine/speech");
+const audioCore = await import("~/engine/audioCore");
+const audioPlayer = await import("~/engine/audioPlayer");
+const storage = await import("~/engine/storage");
 
-afterAll(() => {
-  (globalThis as Record<string, unknown>).window = realWindow;
-  delete (globalThis as Record<string, unknown>).SpeechSynthesisUtterance;
-});
-
-beforeEach(() => {
+function resetEnv() {
   fake.pendingMs = 90;
   fake.speakMs = 60;
   fake.started = [];
@@ -204,7 +231,7 @@ beforeEach(() => {
   fake.overlapViolations = 0;
   store.clear();
   speech.stopSpeech();
-});
+}
 
 // Helpers
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -216,8 +243,8 @@ async function waitFor(cond: () => boolean, timeoutMs = 8000, step = 20) {
   }
 }
 
-describe("Part 1 — English voice regression (root cause: speaking-poll done-check)", () => {
-  test("plain English read-aloud: a cold remote voice is heard in FULL (no cut while pending)", async () => {
+// ── Part 1 — English voice regression (root cause: speaking-poll done-check) ──
+  await test("plain English read-aloud: a cold remote voice is heard in FULL (no cut while pending)", async () => {
     let done = false;
     speech.speakEnglish("Earth", 1);
     await waitFor(() => done || fake.ended.length > 0);
@@ -227,7 +254,7 @@ describe("Part 1 — English voice regression (root cause: speaking-poll done-ch
     expect(fake.canceledBeforeStart).toEqual([]);
   });
 
-  test("mixed loop [latin synth, english pending]: every item plays to its real end before the next starts", async () => {
+  await test("mixed loop [latin synth, english pending]: every item plays to its real end before the next starts", async () => {
     const loop = audioPlayer.createAudioLoop({
       items: [
         { text: "est", language: "latin" },
@@ -255,7 +282,7 @@ describe("Part 1 — English voice regression (root cause: speaking-poll done-ch
     expect(loop.getState().playing).toBe(false);
   });
 
-  test("mixed loop STARTING with English (cold voice first item) is heard, loop ends clean", async () => {
+  await test("mixed loop STARTING with English (cold voice first item) is heard, loop ends clean", async () => {
     const loop = audioPlayer.createAudioLoop({
       items: [
         { text: "Good morning", language: "english" },
@@ -274,7 +301,7 @@ describe("Part 1 — English voice regression (root cause: speaking-poll done-ch
     expect(loop.getState().playing).toBe(false);
   });
 
-  test("SLEEP profile: unattended play with a deadline completes via onComplete exactly once, mid-queue words still heard", async () => {
+  await test("SLEEP profile: unattended play with a deadline completes via onComplete exactly once, mid-queue words still heard", async () => {
     let completes = 0;
     const loop = audioPlayer.createAudioLoop({
       items: [
@@ -303,7 +330,7 @@ describe("Part 1 — English voice regression (root cause: speaking-poll done-ch
     expect(loop.getState().playing).toBe(false);
   });
 
-  test("stop() mid-item halts the loop and no further items speak", async () => {
+  await test("stop() mid-item halts the loop and no further items speak", async () => {
     const loop = audioPlayer.createAudioLoop({
       items: [
         { text: "est", language: "latin" },
@@ -323,7 +350,7 @@ describe("Part 1 — English voice regression (root cause: speaking-poll done-ch
     expect(fake.started.length).toBe(atStop); // nothing new started
   });
 
-  test("pause() freezes position and deadline; resume() replays the same item and continues", async () => {
+  await test("pause() freezes position and deadline; resume() replays the same item and continues", async () => {
     const loop = audioPlayer.createAudioLoop({
       items: [
         { text: "est", language: "latin" },
@@ -351,7 +378,7 @@ describe("Part 1 — English voice regression (root cause: speaking-poll done-ch
     expect(loop.getState().playing).toBe(false);
   });
 
-  test("settings migration (suspect C): an old stored payload keeps its fields and gains synthEngine default", () => {
+  await test("settings migration (suspect C): an old stored payload keeps its fields and gains synthEngine default", () => {
     store.set("verbum-settings-latin", JSON.stringify({ pronMode: "classical", aiEnabled: false, devMode: true }));
     const s = storage.loadSettings("latin");
     expect(s.pronMode).toBe("classical");
@@ -362,10 +389,8 @@ describe("Part 1 — English voice regression (root cause: speaking-poll done-ch
     const s2 = storage.loadSettings("latin");
     expect(s2).toEqual(s);
   });
-});
-
-describe("Part 2 — ONE core, per-mode profiles, every surface", () => {
-  test("listen-and-learn profile: repeatEach + loopForever off ends cleanly; setLoopForever loops", async () => {
+// ── Part 2 — ONE core, per-mode profiles, every surface ──
+  await test("listen-and-learn profile: repeatEach + loopForever off ends cleanly; setLoopForever loops", async () => {
     const ctrl = audioCore.createPlayback({
       items: ["est", { text: "is", lang: "english" }],
       profile: { repeatEach: 2, pauseBetweenMs: 15, rate: 1 },
@@ -382,14 +407,14 @@ describe("Part 2 — ONE core, per-mode profiles, every surface", () => {
     expect(ctrl.getState().playing).toBe(false);
   });
 
-  test("recitation profile: single model line through the core — synth serves Latin with real completion", async () => {
+  await test("recitation profile: single model line through the core — synth serves Latin with real completion", async () => {
     const handle = audioCore.speakText({ text: "terra", lang: "latin" }, { mode: "ecclesiastical", rate: 0.85 });
     expect(handle.kind).toBe("synth");
     await handle.whenEnded;
     expect(fake.ended.some((s) => s.kind === "buffer")).toBe(true);
   });
 
-  test("drill-card surfaces: Latin prompt via synth, English prompt via ladder — both complete", async () => {
+  await test("drill-card surfaces: Latin prompt via synth, English prompt via ladder — both complete", async () => {
     const latin = audioCore.speakText({ text: "porta", lang: "latin" }, { mode: "ecclesiastical" });
     expect(latin.kind).toBe("synth");
     await latin.whenEnded;
@@ -400,7 +425,7 @@ describe("Part 2 — ONE core, per-mode profiles, every surface", () => {
     expect(fake.canceledBeforeStart).toEqual([]);
   });
 
-  test("engine OFF: Latin falls back to the ladder speaking the verbatim respelling", async () => {
+  await test("engine OFF: Latin falls back to the ladder speaking the verbatim respelling", async () => {
     store.set("verbum-synth-engine", JSON.stringify(false));
     const handle = audioCore.speakText(
       { text: "terra", lang: "latin" },
@@ -413,7 +438,7 @@ describe("Part 2 — ONE core, per-mode profiles, every surface", () => {
     expect(utts).toEqual(["TEH-rrah"]);
   });
 
-  test("read-aloud chain (ReadingPassage): chunks run sequentially, never overlap, onEnd once", async () => {
+  await test("read-aloud chain (ReadingPassage): chunks run sequentially, never overlap, onEnd once", async () => {
     let onEnd = 0;
     speech.speakSequentially(["Gallia", "est", "omnis"], {
       language: "latin",
@@ -428,7 +453,7 @@ describe("Part 2 — ONE core, per-mode profiles, every surface", () => {
     expect(fake.overlapViolations).toBe(0);
   });
 
-  test("read-aloud chain of ENGLISH chunks: sequential, heard in full", async () => {
+  await test("read-aloud chain of ENGLISH chunks: sequential, heard in full", async () => {
     let onEnd = 0;
     speech.speakSequentially(["the", "quick", "fox"], {
       language: "english",
@@ -441,7 +466,7 @@ describe("Part 2 — ONE core, per-mode profiles, every surface", () => {
     expect(fake.canceledBeforeStart).toEqual([]);
   });
 
-  test("stopSpeech() aborts an in-flight chain at the next boundary (generation guard)", async () => {
+  await test("stopSpeech() aborts an in-flight chain at the next boundary (generation guard)", async () => {
     speech.speakSequentially(["one", "two", "three", "four"], { language: "english", rate: 1 });
     await waitFor(() => fake.started.length >= 1);
     speech.stopSpeech();
@@ -450,7 +475,7 @@ describe("Part 2 — ONE core, per-mode profiles, every surface", () => {
     expect(spoken).toEqual(["one"]); // superseded before "two"
   });
 
-  test("rate control applies from the next utterance (recitation/listen rate)", async () => {
+  await test("rate control applies from the next utterance (recitation/listen rate)", async () => {
     const ctrl = audioCore.createPlayback({
       items: [{ text: "est", lang: "latin" }, { text: "is", lang: "english" }],
       profile: { repeatEach: 1, pauseBetweenMs: 15, rate: 1 },
@@ -461,4 +486,10 @@ describe("Part 2 — ONE core, per-mode profiles, every surface", () => {
     expect(fake.ended.length).toBe(2);
     expect(fake.canceledBeforeStart).toEqual([]);
   });
-});
+// (was afterAll)
+(globalThis as Record<string, unknown>).window = realWindow;
+delete (globalThis as Record<string, unknown>).SpeechSynthesisUtterance;
+
+// ── Summary ────────────────────────────────────────────────────────────────
+console.log(`audioCore.test: ${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);

@@ -160,6 +160,12 @@ export function createPlayback(config: {
   let pausedRemainingMs: number | undefined;
   let pausedMidItem = false; // pause() landed while an item was sounding
   let activeHandle: VoiceHandle | null = null;
+  // The deadline struck while a word was in flight: after that word finishes,
+  // the NEXT queue item plays ONCE as the session's sign-off, then the session
+  // completes. (Sleep/unattended play never cuts a word mid-utterance, and the
+  // mid-queue word the deadline caught is still heard — audioCore.test.ts
+  // "SLEEP profile: … mid-queue words still heard".)
+  let deadlineExitPending = false;
 
   const withRemaining = (s: PlaybackState): PlaybackState => {
     if (s.endsAt === undefined) return { ...s, remainingMs: undefined };
@@ -180,6 +186,7 @@ export function createPlayback(config: {
     stopSpeech();
     activeHandle = null;
     pausedMidItem = false;
+    deadlineExitPending = false;
     state = {
       ...state,
       playing: false,
@@ -197,6 +204,21 @@ export function createPlayback(config: {
   const onItemEnded = () => {
     if (!state.playing || state.paused) return; // stopped or paused during playback
     if (state.endsAt !== undefined && Date.now() >= state.endsAt) {
+      // Deadline struck. The session still owes its sign-off if this is the
+      // first boundary past the deadline and the queue has a next item: the
+      // word in flight was heard in full, its remaining repeats are skipped,
+      // and the NEXT queue item plays ONCE (the mid-queue word the deadline
+      // caught is still heard). Then — or when there is no next item — the
+      // session completes exactly once.
+      if (
+        !deadlineExitPending &&
+        !profile.loopForever &&
+        state.currentItemIndex + 1 < items.length
+      ) {
+        deadlineExitPending = true;
+        scheduleNext(state.currentItemIndex + 1);
+        return;
+      }
       state.playing = false;
       state.currentRepeat = 0;
       emit();
@@ -233,7 +255,10 @@ export function createPlayback(config: {
     if (!state.playing || state.paused || items.length === 0) return;
     // Deadline reached during the between-item pause → complete without
     // starting another word (sleep audio never wakes you with one more word).
-    if (state.endsAt !== undefined && Date.now() >= state.endsAt) {
+    // EXCEPTION: the deadline's sign-off word (deadlineExitPending) is the ONE
+    // word the session still owes after the deadline struck mid-item — it was
+    // already mid-queue when the deadline passed.
+    if (state.endsAt !== undefined && Date.now() >= state.endsAt && !deadlineExitPending) {
       finishPlayback("complete");
       return;
     }
@@ -254,6 +279,7 @@ export function createPlayback(config: {
       stopSpeech();
       clearTimer();
       if (items.length === 0) return;
+      deadlineExitPending = false;
       pausedRemainingMs = undefined;
       state = {
         playing: true,

@@ -55,6 +55,20 @@ export function isTTSAvailable(): boolean {
   return typeof window !== "undefined" && !!window.speechSynthesis;
 }
 
+// ── Live-utterance tracking: cancel ONLY what is still unheard ──────
+// Chrome's cancel() is a no-op on an empty queue, and a queue never holds
+// utterances that already ENDED — only pending and sounding ones. The core
+// knows which of ITS utterances are still live (queued but not yet finished),
+// so `cancelSpeechQueue` cancels only when something is actually in flight.
+// Canceling blind would "kill" long-dead utterances — the #156-adjacent
+// symptom where a cancel recorded an utterance as cut before it ever began.
+const liveUtterances = new Set<SpeechSynthesisUtterance>();
+
+function cancelSpeechQueue(): void {
+  if (liveUtterances.size === 0) return;
+  window.speechSynthesis.cancel();
+}
+
 // ── In-house synth engine (owner ruling 2026-12-13) ───────────────
 // Float32Array → AudioBuffer → AudioBufferSourceNode. The core (speechSynth.ts)
 // stays pure and Bun-testable; this is the thin browser playback wrapper.
@@ -155,6 +169,7 @@ export function speakOnceHandle(text: string, opts: SpeakOnceOptions = {}): Voic
       if (done) return;
       done = true;
       if (timer !== undefined) clearTimeout(timer);
+      liveUtterances.delete(utterance); // no longer pending/sounding — not cancellable
       resolve();
       onEnd?.();
     };
@@ -162,11 +177,16 @@ export function speakOnceHandle(text: string, opts: SpeakOnceOptions = {}): Voic
     utterance.onerror = finish;
     timer = setTimeout(finish, SPEAK_ONCE_FALLBACK_MS);
   });
-  window.speechSynthesis.cancel();
+  // A NEW utterance supersedes an in-flight one — but only something actually
+  // live can be superseded; an idle queue is left alone (cancel is a no-op
+  // there in Chrome, and "canceling" a dead utterance is meaningless).
+  cancelSpeechQueue();
+  liveUtterances.add(utterance);
   window.speechSynthesis.speak(utterance);
   return {
     kind: "browser",
     stop: () => {
+      if (!liveUtterances.has(utterance)) return; // already ended — nothing to stop
       try { window.speechSynthesis.cancel(); } catch { /* noop */ }
     },
     whenEnded,
@@ -328,5 +348,8 @@ export function speakEnglish(text: string, rate?: number): void { speakOnceHandl
 export function stopSpeech(): void {
   SPEECH_GEN++; // abort any in-flight sequential read-aloud chain
   stopSynthPlayback(); // stop OUR engine's buffer too (synth ruling)
-  if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
+  if (typeof window === "undefined" || !window.speechSynthesis) return;
+  // Only an utterance still pending or sounding can be stopped; canceling an
+  // idle queue is a no-op (and would register nothing — see cancelSpeechQueue).
+  cancelSpeechQueue();
 }
