@@ -88,7 +88,8 @@ await test("coverage: every planner token maps into the model alphabet (both mod
   for (const mode of ["ecclesiastical", "classical"] as const) {
     for (const token of collectPlannerTokens(mode)) {
       const mapped = LATIN_TOKEN_TO_KOKORO[token];
-      expect(mapped === undefined ? false : `token ${token} (${mode}) unmapped`).toBe(true);
+      // Unmapped → fail with the token named; mapped → true passes.
+      expect(mapped === undefined ? `token ${token} (${mode}) unmapped` : true).toBe(true);
       for (const ch of mapped ?? "") {
         expect(ALPHABET.has(ch) ? true : `char ${ch} of ${token} not in alphabet`).toBe(true);
       }
