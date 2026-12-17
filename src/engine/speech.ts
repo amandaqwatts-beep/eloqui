@@ -3,19 +3,31 @@
  *
  * 2026-12-14 — AUDIO OVERHAUL v2, Parts 1+2 (audio-overhaul-v2-2026-12-14.md).
  * ONE voice stage feeds ONE playback core (audioCore.ts): every audio source —
- * our in-house synth (Latin, speechSynth.ts) or the Web-Speech ladder — speaks
- * through `startLatinVoice` / `startEnglishVoice`, which return a `VoiceHandle`
- * carrying a REAL completion contract (`whenEnded`). Nothing polls
- * `speechSynthesis.speaking` anymore — that poll is what cut English/mixed
- * loops short after #156 (its done-check saw `speaking === false` while an
- * English utterance was still pending on a cold remote voice, and while our
- * synth buffer was still sounding; Part 1 root cause).
+ * the open-source neural voice (Part 3: Kokoro-82M, client-side, OUR planner's
+ * phonemes), our in-house synth (Latin, speechSynth.ts), or the Web-Speech
+ * ladder — speaks through `startLatinVoice` / `startEnglishVoice`, which
+ * return a `VoiceHandle` carrying a REAL completion contract (`whenEnded`).
+ * Nothing polls `speechSynthesis.speaking` anymore — that poll is what cut
+ * English/mixed loops short after #156 (its done-check saw `speaking ===
+ * false` while an English utterance was still pending on a cold remote voice,
+ * and while our synth buffer was still sounding; Part 1 root cause).
  *
  * Owner ruling 2026-12-13 STANDS: word → IPA(accent) → speech synthesized
  * OURSELVES; no server TTS, no paid API, no borrowed voice as the primary.
- * The Web-Speech ladder is FALLBACK #2 (engine off, no AudioContext, or any
- * render failure); a future neural voice slots into `startLatinVoice` without
- * touching callers (Part 3).
+ * Part 3 (12-14, amended ruling: open-source voices allowed) adds the neural
+ * voice ABOVE the in-house engine, fed by OUR phoneme planner —
+ * neuralVoice.ts renders OUR plan through Kokoro-82M. THE SILENT FALLBACK
+ * CHAIN (the user picks nothing technical):
+ *
+ *   Latin:   neural (our planner's phonemes) → in-house formant synth →
+ *            Web-Speech ladder
+ *   English: neural (native English) → Web-Speech ladder
+ *
+ * Every hop is silent: model not loaded yet, load failed, render failed, or
+ * no AudioContext — the item still sounds, via the next link. The neural
+ * renderer lazy-loads on FIRST audio use; the first utterance rides the
+ * in-house synth while the model downloads in the background. The stored
+ * engine switch (synthEngine) keeps its meaning: OFF = browser ladder only.
  *
  * Urgent fix 2026-08-19 (owner: "a vocab speaker somewhere still uses Italian
  * rather than IPA." — voice-tts-improvement-plan.md G1 critical + G9):
@@ -35,6 +47,12 @@ import { SPEECH_DEFAULT_RATE, SPEECH_CLASSICAL_RATE } from "~/data/settings";
 import { synthesizeLatin } from "~/engine/speechSynth";
 import { downloadWav } from "~/engine/wavEncoder";
 import { getStoredSynthEngine } from "~/engine/storage";
+import {
+  ensureNeuralVoiceLoaded,
+  isNeuralVoiceReady,
+  renderNeuralEnglish,
+  renderNeuralLatin,
+} from "~/engine/neuralVoice";
 
 let voices: SpeechSynthesisVoice[] | null = null;
 let listening = false;
@@ -112,6 +130,61 @@ function stopSynthPlayback(): void {
   synthEndCtxTime = 0;
 }
 
+// ── Neural voice playback (Part 3) ────────────────────────────────
+// The neural render is ASYNC (WASM inference), so the "current" neural source
+// is tracked exactly like the in-house synth buffer: a newer voice attempt or
+// stopSpeech() supersedes both the in-flight render (generation token) and the
+// playing source. When a supersede lands mid-render, the discarded waveform is
+// never played — one inference's compute is spent, nothing sounds twice.
+
+let neuralSource: AudioBufferSourceNode | null = null;
+let neuralGen = 0;
+
+function stopNeuralPlayback(): void {
+  neuralGen++; // any pending neural render is discarded at its await boundary
+  try {
+    neuralSource?.stop();
+  } catch {
+    /* already stopped */
+  }
+  neuralSource = null;
+}
+
+/**
+ * Play a float32 buffer (in-house synth OR neural render) through the shared
+ * AudioContext. Resolves `whenEnded` on the buffer's REAL end (AudioBuffer
+ * SourceNode.onended). Returns null when playback is impossible (no
+ * AudioContext / empty samples) — the caller falls down the chain.
+ */
+function startBufferPlayback(
+  samples: Float32Array,
+  sampleRate: number,
+  track: (src: AudioBufferSourceNode) => void,
+): { whenEnded: Promise<void>; stop: () => void } | null {
+  const ctx = getAudioContext();
+  if (!ctx || samples.length === 0) return null;
+  try {
+    const buffer = ctx.createBuffer(1, samples.length, sampleRate);
+    buffer.getChannelData(0).set(samples);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(ctx.destination);
+    const whenEnded = new Promise<void>((resolve) => {
+      src.onended = () => resolve();
+    });
+    track(src);
+    src.start();
+    return {
+      whenEnded,
+      stop: () => {
+        try { src.stop(); } catch { /* already stopped */ }
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
 // ── VoiceHandle: ONE completion contract for every audio source ─────
 
 /**
@@ -121,17 +194,17 @@ function stopSynthPlayback(): void {
  * on a `speechSynthesis.speaking` poll.
  */
 export interface VoiceHandle {
-  /** "synth" = our in-house renderer; "browser" = Web-Speech ladder. */
-  kind: "synth" | "browser";
+  /** "neural" = Kokoro-82M; "synth" = our in-house renderer; "browser" = Web-Speech ladder. */
+  kind: "neural" | "synth" | "browser";
   /** Stops THIS playback. (The playback core's stop/pause also cancel the queue.) */
   stop: () => void;
   /** Resolves once when this playback ends for any reason. */
   whenEnded: Promise<void>;
-  /** Exact duration for synth renders; undefined for browser voices. */
+  /** Exact duration for buffer renders; undefined for browser voices. */
   durationSec?: number;
 }
 
-const ENDED_HANDLE = (kind: "synth" | "browser"): VoiceHandle => ({
+const ENDED_HANDLE = (kind: "neural" | "synth" | "browser"): VoiceHandle => ({
   kind,
   stop: () => {},
   whenEnded: Promise.resolve(),
@@ -151,6 +224,7 @@ const SPEAK_ONCE_FALLBACK_MS = 15_000;
  */
 export function speakOnceHandle(text: string, opts: SpeakOnceOptions = {}): VoiceHandle {
   stopSynthPlayback();
+  stopNeuralPlayback(); // a browser utterance supersedes an in-flight neural render too
   if (!isTTSAvailable()) {
     opts.onEnd?.();
     return ENDED_HANDLE("browser");
@@ -210,16 +284,22 @@ export function speakOnce(text: string, opts: SpeakOnceOptions = {}): void {
 }
 
 /**
- * The LATIN voice stage: our in-house synth (planLatinWord → Float32Array →
- * AudioBufferSourceNode) when the engine is active and playback is possible;
- * the Web-Speech ladder otherwise. The returned handle's `whenEnded` is the
- * REAL end — the AudioBuffer's own `onended` — not a guessed window.
+ * The LATIN voice stage — the silent fallback chain in one entry point:
  *
- * `fallbackSpokenText` (optional): when the synth can't serve the item and the
- * ladder takes over, speak THIS string verbatim instead of re-transcribing
- * `text` (vocab tables speak exactly the respelling shown in the Pronunciation
- * column; latinToSpeechText would re-rewrite bare y/v/c inside real
- * respellings).
+ *   1. NEURAL (Part 3): Kokoro-82M renders OUR planner's phonemes (macron
+ *      length + §§9–13 stress — the model's own graphemizer never touches
+ *      Latin). Only when the model is already loaded; the async render
+ *      failing drops to link 2 mid-item.
+ *   2. IN-HOUSE SYNTH (owner ruling 12-13): planLatinWord → Float32Array →
+ *      AudioBufferSourceNode; the instant zero-download renderer and the
+ *      offline/low-bandwidth path. While the neural model lazy-loads, this
+ *      link serves every utterance.
+ *   3. WEB-SPEECH LADDER: browser voices speak the mode-matched respelling.
+ *
+ * `fallbackSpokenText` (optional): when link 3 takes over, speak THIS string
+ * verbatim instead of re-transcribing `text` (vocab tables speak exactly the
+ * respelling shown in the Pronunciation column; latinToSpeechText would
+ * re-rewrite bare y/v/c inside real respellings).
  */
 export function startLatinVoice(
   text: string,
@@ -227,56 +307,116 @@ export function startLatinVoice(
   rate?: number,
   fallbackSpokenText?: string,
 ): VoiceHandle {
-  if (isSynthEngineActive()) {
-    try {
-      const result = synthesizeLatin(text, mode, { rate: typeof rate === "number" && rate > 0 ? rate : undefined });
-      if (result.samples.length > 0) {
-        const ctx = getAudioContext();
-        if (ctx) {
-          try {
-            const buffer = ctx.createBuffer(1, result.samples.length, result.sampleRate);
-            buffer.getChannelData(0).set(result.samples);
-            const src = ctx.createBufferSource();
-            src.buffer = buffer;
-            src.connect(ctx.destination);
-            stopSynthPlayback(); // a new utterance supersedes an in-flight one
-            let ended = false;
-            const whenEnded = new Promise<void>((resolve) => {
-              src.onended = () => {
-                if (synthSource === src) synthSource = null;
-                if (ended) return;
-                ended = true;
-                resolve();
-              };
-            });
-            synthSource = src;
-            synthEndCtxTime = ctx.currentTime + result.durationSec;
-            src.start();
-            return {
-              kind: "synth",
-              stop: () => {
-                try { src.stop(); } catch { /* already stopped */ }
-              },
-              whenEnded,
-              durationSec: result.durationSec,
-            };
-          } catch {
-            /* fall through to the browser ladder */
-          }
-        }
+  const engineOn = isSynthEngineActive();
+  if (!engineOn) return speakOnceHandle(fallbackSpokenText ?? latinToSpeechText(text, mode), { language: "latin", mode, rate });
+  if (isNeuralVoiceReady()) return neuralThenFallback(
+    () => renderNeuralLatin(text, mode, rate),
+    () => inHouseThenLadderLatin(text, mode, rate, fallbackSpokenText),
+  );
+  ensureNeuralVoiceLoaded(); // lazy-load on first audio use; this item rides link 2
+  return inHouseThenLadderLatin(text, mode, rate, fallbackSpokenText);
+}
+
+/**
+ * Links 2→3 of the Latin chain (the pre-Part-3 stage, unchanged in behavior):
+ * the in-house synth when playback is possible; the browser ladder otherwise.
+ */
+function inHouseThenLadderLatin(
+  text: string,
+  mode: LatinMode,
+  rate?: number,
+  fallbackSpokenText?: string,
+): VoiceHandle {
+  try {
+    const result = synthesizeLatin(text, mode, { rate: typeof rate === "number" && rate > 0 ? rate : undefined });
+    if (result.samples.length > 0) {
+      stopNeuralPlayback(); // an in-house buffer supersedes an in-flight neural render too
+      const played = startBufferPlayback(result.samples, result.sampleRate, (src) => {
+        stopSynthPlayback(); // a new utterance supersedes an in-flight one
+        synthSource = src;
+        synthEndCtxTime = (getAudioContext()?.currentTime ?? 0) + result.durationSec;
+      });
+      if (played) {
+        return { kind: "synth", stop: played.stop, whenEnded: played.whenEnded, durationSec: result.durationSec };
       }
-    } catch {
-      /* fall through to the browser ladder */
     }
+  } catch {
+    /* fall through to the browser ladder */
   }
   return speakOnceHandle(fallbackSpokenText ?? latinToSpeechText(text, mode), { language: "latin", mode, rate });
 }
 
 /**
- * The ENGLISH voice stage. English has no in-house synth yet (Part 3 slots a
- * neural voice in here — same VoiceHandle contract), so it rides the ladder.
+ * The neural render wrapper: resolves the item's REAL end when the neural
+ * buffer finishes; any render/playback failure drops SILENTLY to the next
+ * chain link (the fallback starts at failure time, never a silent item); a
+ * superseded render is discarded before it sounds.
+ */
+function neuralThenFallback(
+  render: () => Promise<{ samples: Float32Array; sampleRate: number; durationSec: number }>,
+  fallback: () => VoiceHandle,
+): VoiceHandle {
+  const gen = ++neuralGen;
+  stopSynthPlayback(); // a neural attempt supersedes an in-flight in-house buffer
+  let settled = false;
+  let resolveEnded!: () => void;
+  const whenEnded = new Promise<void>((resolve) => {
+    resolveEnded = resolve;
+  });
+  const finish = () => {
+    if (!settled) {
+      settled = true;
+      resolveEnded();
+    }
+  };
+  const play = (audio: { samples: Float32Array; sampleRate: number }): boolean => {
+    const played = startBufferPlayback(audio.samples, audio.sampleRate, (src) => {
+      neuralSource = src;
+    });
+    if (!played) return false;
+    played.whenEnded.then(() => {
+      if (gen === neuralGen) neuralSource = null; // only our own source clears the slot
+      finish();
+    });
+    return true;
+  };
+  void render().then(
+    (audio) => {
+      if (settled) return; // superseded mid-render — the newer voice owns the air
+      if (gen !== neuralGen) { finish(); return; }
+      if (!play(audio)) startFallback(); // no AudioContext / empty render
+    },
+    () => {
+      if (!settled) startFallback(); // SILENT fallback: the item still sounds
+    },
+  );
+  function startFallback(): void {
+    if (settled) return;
+    const fb = fallback();
+    fb.whenEnded.then(finish);
+  }
+  return {
+    kind: "neural",
+    stop: () => finish(), // while rendering: discarded at the await boundary; while playing: stopSpeech supersedes
+    whenEnded,
+  };
+}
+
+/**
+ * The ENGLISH voice stage: the neural voice's native English capability when
+ * it is loaded (spec Part 3: allowed where license/inventory allow —
+ * Apache-2.0, English), the Web-Speech ladder otherwise.
  */
 export function startEnglishVoice(text: string, rate?: number): VoiceHandle {
+  if (isSynthEngineActive()) {
+    if (isNeuralVoiceReady()) {
+      return neuralThenFallback(
+        () => renderNeuralEnglish(text, rate),
+        () => speakOnceHandle(text, { language: "english", rate }),
+      );
+    }
+    ensureNeuralVoiceLoaded(); // lazy-load on first audio use
+  }
   return speakOnceHandle(text, { language: "english", rate });
 }
 
@@ -290,23 +430,42 @@ export function speakLatin(text: string, mode: LatinMode = "ecclesiastical", rat
 
 /**
  * EXPORT (owner ruling: "because the synthesis is ours, export works and for
- * free"): render `text` with the SAME synth that plays it and download it as
- * `<slug>.wav` (16-bit PCM, offline, no key). Browser-only no-op on the server.
+ * free"): render `text` with the SAME renderer that plays it — the neural
+ * voice when it is ready (same float32 → WAV path; the render is awaited,
+ * guarded against double-clicks), the in-house synth instantly otherwise — and
+ * download it as `<slug>.wav` (16-bit PCM, offline, no key). Browser-only
+ * no-op on the server. A failed neural render still exports via the in-house
+ * synth: the ⬇ button never downloads nothing.
  */
+let EXPORT_GEN = 0;
 export function exportLatinWav(text: string, mode: LatinMode = "ecclesiastical"): void {
   if (typeof window === "undefined") return;
-  try {
-    const result = synthesizeLatin(text, mode);
-    const slug =
-      text
-        .replace(/[^a-zA-ZāēīōūȳĀĒĪŌŪȲ]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .toLowerCase()
-        .slice(0, 60) || "latin";
-    downloadWav(result.samples, `${slug}.wav`, result.sampleRate);
-  } catch {
-    /* export is best-effort; playback stays primary */
+  const slug =
+    text
+      .replace(/[^a-zA-ZāēīōūȳĀĒĪŌŪȲ]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase()
+      .slice(0, 60) || "latin";
+  const exportInHouse = () => {
+    try {
+      const result = synthesizeLatin(text, mode);
+      downloadWav(result.samples, `${slug}.wav`, result.sampleRate);
+    } catch {
+      /* export is best-effort; playback stays primary */
+    }
+  };
+  if (isSynthEngineActive() && isNeuralVoiceReady()) {
+    const gen = ++EXPORT_GEN;
+    void renderNeuralLatin(text, mode).then(
+      (audio) => {
+        if (gen !== EXPORT_GEN) return; // superseded by a newer ⬇ click
+        downloadWav(audio.samples, `${slug}.wav`, audio.sampleRate);
+      },
+      exportInHouse, // silent fallback: the in-house WAV still lands
+    );
+    return;
   }
+  exportInHouse();
 }
 
 /**
@@ -333,7 +492,7 @@ export function speakSequentially(texts: string[], opts: SpeakOnceOptions = {}):
     if (gen !== SPEECH_GEN) return; // superseded (newer read-aloud or stopSpeech) — abort chain
     const handle = isLatin
       ? startLatinVoice(texts[i], opts.mode ?? "ecclesiastical", opts.rate)
-      : speakOnceHandle(texts[i], { ...opts, onEnd: undefined });
+      : startEnglishVoice(texts[i], opts.rate); // Part 3: English rides the neural voice when loaded
     handle.whenEnded.then(() => {
       if (gen !== SPEECH_GEN) return; // superseded mid-chunk — do not advance
       speakAll(i + 1);
@@ -348,6 +507,7 @@ export function speakEnglish(text: string, rate?: number): void { speakOnceHandl
 export function stopSpeech(): void {
   SPEECH_GEN++; // abort any in-flight sequential read-aloud chain
   stopSynthPlayback(); // stop OUR engine's buffer too (synth ruling)
+  stopNeuralPlayback(); // stop/discard any in-flight neural render or buffer (Part 3)
   if (typeof window === "undefined" || !window.speechSynthesis) return;
   // Only an utterance still pending or sounding can be stopped; canceling an
   // idle queue is a no-op (and would register nothing — see cancelSpeechQueue).
