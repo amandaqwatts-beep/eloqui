@@ -81,7 +81,17 @@ export default function AIPractice({ lesson, pronMode, onBack, aiEnabled, langua
         setShowCulture(false);
         setState("practicing");
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed to generate practice");
+        // bug-1: OpenAI-side failures (429 / insufficient credits / outages)
+        // can also arrive as thrown server errors — map any raw OpenAI-shaped
+        // message to the friendly note instead of showing the error body.
+        const msg = e instanceof Error ? e.message : "";
+        setError(
+          /openai|429|quota|credit|billing/i.test(msg)
+            ? "AI practice is unavailable right now. Please try again later."
+            : e instanceof Error
+              ? e.message
+              : "Failed to generate practice",
+        );
         setState("idle");
       }
     },

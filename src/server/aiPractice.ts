@@ -186,7 +186,20 @@ export const generatePractice = createServerFn()
     const lessonContext = buildLessonContext(data.lessonId, data.language);
     const systemPrompt = SYSTEM_PROMPTS[data.language].exercises(data.count);
 
-    const raw = await callOpenAI(systemPrompt, lessonContext);
+    // bug-1 (2026-12-20): OpenAI failures (429 rate-limit, insufficient
+    // credits, outages) must never surface their raw error bodies — the
+    // student gets the friendly note; the detail goes to the server log.
+    let raw: string;
+    try {
+      raw = await callOpenAI(systemPrompt, lessonContext);
+    } catch (e) {
+      console.error("[aiPractice] generation failed:", e instanceof Error ? e.message : e);
+      return {
+        exercises: [],
+        culture: null,
+        error: "AI practice is unavailable right now. Please try again later.",
+      };
+    }
 
     let parsed: Record<string, unknown>;
     try {
