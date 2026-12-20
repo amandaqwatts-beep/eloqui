@@ -7,9 +7,12 @@ interface Props {
   lessons: Lesson[];
   unlockedLessons: number;
   onBack: () => void;
+  /** Beta bug-report affordance (PR #78 pattern): optional; the route renders
+   *  the ONE BugReportDialog — this only captures the context (bug-4). */
+  onReportBug?: () => void;
 }
 
-export default function AudioPlayerScreen({ lessons, unlockedLessons, onBack }: Props) {
+export default function AudioPlayerScreen({ lessons, unlockedLessons, onBack, onReportBug }: Props) {
   const [lessonId, setLessonId] = useState(1);
   const [kind, setKind] = useState("current");
   const [repeat, setRepeat] = useState(3);
@@ -74,7 +77,7 @@ export default function AudioPlayerScreen({ lessons, unlockedLessons, onBack }: 
   }, [player]);
   const current = items[state.currentItemIndex];
   return (
-    <WindowFrame title="Listen" onBack={onBack} variant="overlay">
+    <WindowFrame title="Listen" onBack={onBack} variant="overlay" onReportBug={onReportBug}>
       <main className="px-4 py-8 text-burgundy-900">
         <div className="mx-auto max-w-xl">
           <h1 className="text-3xl font-black">🎧 Listen &amp; Learn</h1>
