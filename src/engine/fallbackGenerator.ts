@@ -22,6 +22,7 @@ import englishFallbackBank, {
   ROOT_MEANING_ACCEPTABLE_ANSWERS,
 } from "~/data/englishFallbackBank";
 import { shuffle } from "~/engine/drill";
+import { displayGloss } from "~/engine/glossText";
 import {
   generateCompoundExercises,
   generateTranslationExercises,
@@ -145,10 +146,15 @@ function buildVocabMultipleChoice(
   const target = pick(vocab);
   const latinToEnglish = Math.random() < 0.5;
 
-  const correct = latinToEnglish ? target.english : target.latin;
+  // OWNER BUGS 2026-12-20 (bug 7 family): the rendered option is the entry's
+  // PRIMARY sense — dictionary parentheticals/alternates ("horseman (pl.,
+  // cavalry)") never appear in a prompt surface. The raw captured gloss
+  // stays on sourceGloss for the grading apparatus.
+  const glossOf = (v: VocabularyItem): string => displayGloss(v.english) || v.english;
+  const correct = latinToEnglish ? glossOf(target) : target.latin;
   const pool = shuffle(
     vocab
-      .map((v) => (latinToEnglish ? v.english : v.latin))
+      .map((v) => (latinToEnglish ? glossOf(v) : v.latin))
       .filter((v) => v !== correct),
   );
   // Dedupe (e.g. two items sharing an English gloss), then take 3 distractors.
@@ -162,26 +168,28 @@ function buildVocabMultipleChoice(
   const englishEToL =
     lesson.id < 2003
       ? {
-          prompt: `Which formal word means "${target.english}"?`,
-          explanation: `"${target.latin}" is the formal word for "${target.english}".`,
+          prompt: `Which formal word means "${correct}"?`,
+          explanation: `"${target.latin}" is the formal word for "${correct}".`,
         }
       : {
-          prompt: `Which word means "${target.english}"?`,
-          explanation: `"${target.latin}" means "${target.english}".`,
+          prompt: `Which word means "${correct}"?`,
+          explanation: `"${target.latin}" means "${correct}".`,
         };
   return {
     type: "multiple-choice",
     prompt: latinToEnglish
       ? `What does "${target.latin}" mean?`
       : language === "latin"
-        ? `Which Latin word means "${target.english}"?`
+        ? `Which Latin word means "${correct}"?`
         : englishEToL.prompt,
     options,
     correctIndex: options.indexOf(correct),
+    // The explanation QUOTES the gloss, so it shows the primary sense too —
+    // the full captured entry rides sourceGloss (the grading apparatus).
     explanation: latinToEnglish
-      ? `"${target.latin}" means "${target.english}".`
+      ? `"${target.latin}" means "${correct}".`
       : language === "latin"
-        ? `"${target.latin}" is the Latin word for "${target.english}".`
+        ? `"${target.latin}" is the Latin word for "${correct}".`
         : englishEToL.explanation,
     // Graded-answer stamps: the captured entry the drill draws from.
     vocabLatin: target.latin,
@@ -268,7 +276,21 @@ function buildMatching(
   if (vocab.length < 4) return null;
 
   const count = Math.min(5, vocab.length);
-  const chosen = shuffle(vocab).slice(0, count);
+  // OWNER BUGS 2026-12-20 (bug 7 family): the pair's right side is the
+  // entry's PRIMARY sense, and two entries whose cleaned glosses coincide
+  // would render as identical (unmatchable) pairs — select on the CLEANED
+  // value so the grid stays unique.
+  const glossOf = (v: VocabularyItem): string => displayGloss(v.english) || v.english;
+  const chosen: VocabularyItem[] = [];
+  const seenRights = new Set<string>();
+  for (const v of shuffle(vocab)) {
+    const right = glossOf(v);
+    if (seenRights.has(right)) continue;
+    seenRights.add(right);
+    chosen.push(v);
+    if (chosen.length >= count) break;
+  }
+  if (chosen.length < 4) return null;
   return {
     type: "matching",
     prompt:
@@ -276,7 +298,7 @@ function buildMatching(
         ? "Match each Latin word with its meaning"
         : "Match each word with its meaning",
     pairs: shuffle(
-      chosen.map((v) => ({ left: v.latin, right: v.english })),
+      chosen.map((v) => ({ left: v.latin, right: glossOf(v) })),
     ),
     // Graded-answer stamps: item-key trivia rides the set's first entry.
     vocabLatin: chosen[0].latin,

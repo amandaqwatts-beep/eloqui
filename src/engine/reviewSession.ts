@@ -37,6 +37,7 @@ import type { LessonProgress } from "~/engine/progress";
 import type { Language } from "~/data/languages";
 import type { PronMode } from "~/data/settings";
 import { UNIT_REVIEW_CANDIDATE_POOL, UNIT_REVIEW_ITEM_COUNT } from "~/data/settings";
+import { displayGloss } from "~/engine/glossText";
 import { hashString, seededShuffle } from "~/engine/seededRandom";
 import { utcDateStr } from "~/engine/dailyLesson";
 import { normalizeAnswer } from "~/engine/answers";
@@ -124,6 +125,14 @@ function introLessonId(universe: LearnedUniverse, lemma: string): number | undef
   return universe.wordIntroLesson.get(lemma);
 }
 
+/** OWNER BUGS 2026-12-20 (bug 7 family): the rendered gloss is the entry's
+ *  PRIMARY sense — dictionary parentheticals/alternates ("horseman (pl.,
+ *  cavalry)", "power / authority") never appear in a review prompt, option,
+ *  pair or expected answer. The full entry stays in the explanation. */
+function glossOf(v: VocabularyItem): string {
+  return displayGloss(v.english) || v.english;
+}
+
 function vocabMc(
   unit: UnitReview,
   pool: VocabularyItem[],
@@ -138,9 +147,9 @@ function vocabMc(
   let latinToEnglish = true;
   for (const cand of candidates) {
     latinToEnglish = hashString(`${seed}|dir${idx}`) % 2 === 0;
-    const correct = latinToEnglish ? cand.english : cand.latin;
+    const correct = latinToEnglish ? glossOf(cand) : cand.latin;
     const poolVals = pool
-      .map((w) => (latinToEnglish ? w.english : w.latin))
+      .map((w) => (latinToEnglish ? glossOf(w) : w.latin))
       .filter((v) => normalizeAnswer(v) !== normalizeAnswer(correct));
     const uniq = Array.from(new Set(poolVals));
     const picks = seededShuffle(uniq, `${seed}|d${idx}`).slice(0, UNIT_REVIEW_CANDIDATE_POOL).slice(0, 3);
@@ -157,32 +166,35 @@ function vocabMc(
 
   if (!target) {
     // < 3 distractors in the whole pool — emit a fill-in-blank instead of MC
-    // (never an empty option set, plan §2.3).
+    // (never an empty option set, plan §2.3). The typed answer is the
+    // primary sense; the raw captured entry still scores (kept among the
+    // acceptable answers).
+    const clean = glossOf(fallbackTarget);
     return {
       type: "fill-in-blank",
       id: `review-u${unit.unitNumber}-v${idx}`,
       prompt: `What does "${fallbackTarget.latin}" mean?`,
-      answer: fallbackTarget.english,
-      acceptableAnswers: [fallbackTarget.english],
-      explanation: `"${fallbackTarget.latin}" means "${fallbackTarget.english}".`,
+      answer: clean,
+      acceptableAnswers: [clean, fallbackTarget.english],
+      explanation: `"${fallbackTarget.latin}" means "${clean}".`,
       conceptId: `vocab:${lemma}`,
       tags,
-      expected: fallbackTarget.english,
+      expected: clean,
     };
   }
-  const correct = latinToEnglish ? target.english : target.latin;
+  const correct = latinToEnglish ? glossOf(target) : target.latin;
   const options = seededShuffle([correct, ...distractors], `${seed}|o${idx}`);
   return {
     type: "multiple-choice",
     id: `review-u${unit.unitNumber}-v${idx}`,
     prompt: latinToEnglish
       ? `What does "${target.latin}" mean?`
-      : `Which Latin word means "${target.english}"?`,
+      : `Which Latin word means "${glossOf(target)}"?`,
     options,
     correctIndex: options.indexOf(correct),
     explanation: latinToEnglish
-      ? `"${target.latin}" means "${target.english}".`
-      : `"${target.latin}" is the Latin word for "${target.english}".`,
+      ? `"${target.latin}" means "${glossOf(target)}".`
+      : `"${target.latin}" is the Latin word for "${glossOf(target)}".`,
     conceptId: `vocab:${lemma}`,
     tags,
     expected: correct,
@@ -243,9 +255,20 @@ function matching(
   seed: string,
   idx: number,
 ): ReviewItem | null {
-  const words = seededShuffle(pool, `${seed}|m${idx}`).slice(0, 4);
+  // Pair rights render the entry's PRIMARY sense (owner bugs 2026-12-20), and
+  // two entries whose cleaned glosses coincide would render as identical
+  // (unmatchable) pairs — select on the CLEANED value so the grid stays unique.
+  const words: VocabularyItem[] = [];
+  const seenRights = new Set<string>();
+  for (const w of seededShuffle(pool, `${seed}|m${idx}`)) {
+    const right = glossOf(w);
+    if (seenRights.has(right)) continue;
+    seenRights.add(right);
+    words.push(w);
+    if (words.length >= 4) break;
+  }
   if (words.length < 4) return null;
-  const pairs = words.map((w) => ({ left: w.latin, right: w.english }));
+  const pairs = words.map((w) => ({ left: w.latin, right: glossOf(w) }));
   const lemmas = words.map((w) => normalizeAnswer(w.latin));
   const firstIntro = introLessonId(universe, lemmas[0]);
   return {

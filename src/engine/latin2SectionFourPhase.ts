@@ -43,6 +43,7 @@ import {
 } from "~/engine/latin2SectionSpecs";
 import { generateForSpec } from "~/engine/generators";
 import { normalizeAnswer } from "~/engine/answers";
+import { displayGloss } from "~/engine/glossText";
 import { utcDateStr } from "~/engine/dailyLesson";
 import { buildLatin2SectionLesson } from "~/lib/latin2Sections";
 
@@ -104,14 +105,12 @@ function memorizedSlotSpec(
   };
 }
 
-/** The printed gloss cleaned for template prompts: braces and superscript
- *  footnote digits stripped, trimmed (the registry does the same via
- *  cleanGloss; its copy is module-private). */
+/** The printed gloss cleaned for template prompts: the shared glossText rule
+ *  (owner bugs 2026-12-20) — braces, superscript footnote digits, dictionary
+ *  parentheticals and alternate meanings all stripped to the primary sense
+ *  ("I (pl., we)" → "I"); the registry's copy delegates the same way. */
 function cleanGloss(english: string): string {
-  return english
-    .replace(/[{}]/g, "")
-    .replace(/[\u00b9\u00b2\u00b3\u2070-\u209f]/g, "")
-    .trim();
+  return displayGloss(english);
 }
 
 /** A composed section lesson ENRICHED with the section's real vocab universe

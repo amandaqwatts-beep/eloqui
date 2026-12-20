@@ -19,6 +19,7 @@
  */
 
 import { SPEC_KINDS, type ExerciseSpec } from "~/engine/exerciseSpec";
+import { displayGloss } from "~/engine/glossText";
 import {
   GENERATORS,
   generateForSpec,
@@ -272,14 +273,10 @@ test("never untaught: instances draw only from this-and-prior section vocab", ()
   const ctx = ctxFor(sectionId);
   const pool = [...ctx.sectionVocab, ...(ctx.priorVocab ?? [])];
   const strip = (s: string) => s.replace(/[\u00b9\u00b2\u00b3\u2070-\u209f]/g, "");
-  const glosses = new Set(
-    pool.map((v) =>
-      v.english
-        .replace(/[{}]/g, "")
-        .replace(/[\u00b9\u00b2\u00b3\u2070-\u209f]/g, "")
-        .trim(),
-    ),
-  );
+  // Owner bugs 2026-12-20 (P1 family): the rendered gloss is the entry's
+  // PRIMARY sense (shared glossText rule), so the bounded-pool universe for
+  // English values is the pool's CLEANED display forms.
+  const glosses = new Set(pool.map((v) => displayGloss(v.english)).filter(Boolean));
   const latins = new Set(pool.map((v) => strip(v.latin)));
   const specs = latin2SectionSpecs(sectionId).filter(
     (s) => s.kind === "vocab-recall" || s.kind === "translate-l2e" || s.kind === "translate-e2l",
