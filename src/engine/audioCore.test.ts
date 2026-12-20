@@ -220,6 +220,7 @@ const speech = await import("~/engine/speech");
 const audioCore = await import("~/engine/audioCore");
 const audioPlayer = await import("~/engine/audioPlayer");
 const storage = await import("~/engine/storage");
+const neuralVoice = await import("~/engine/neuralVoice");
 
 function resetEnv() {
   fake.pendingMs = 90;
@@ -230,6 +231,9 @@ function resetEnv() {
   fake.activeCount = 0;
   fake.overlapViolations = 0;
   store.clear();
+  neuralVoice.__setNeuralVoiceForTests(null);
+  neuralVoice.__resetNeuralCacheForTests();
+  speech.__setNeuralRenderTimeoutForTests(15000);
   speech.stopSpeech();
 }
 
@@ -484,6 +488,89 @@ async function waitFor(cond: () => boolean, timeoutMs = 8000, step = 20) {
     ctrl.setRate(0.7); // next utterance picks it up
     await waitFor(() => !ctrl.getState().playing, 10000);
     expect(fake.ended.length).toBe(2);
+    expect(fake.canceledBeforeStart).toEqual([]);
+  });
+
+  // ── BUG-2 (2026-12-20): the ENGLISH chain with the neural voice ready ──
+  // Two live defects: (a) every REPEAT of an item re-ran a full multi-second
+  // Kokoro inference — seconds of silent dead air per repeat, which read as
+  // "English voice isn't playing"; (b) a render that never SETTLES (WASM
+  // worker stuck) held the item hostage forever — the only true "English
+  // dies" path, since the chain only fell back on rejection.
+  // Fixes asserted here: the render cache (one inference per text+rate) and
+  // the render hang guard (the ladder takes over after the timeout; a LATE
+  // render is discarded, never two voices at once).
+
+  function fakeNeuralVoiceHarness(opts: { hang?: boolean } = {}) {
+    const counts = { speaks: 0 };
+    const voice = {
+      tokenize: (ipa: string) => ({ input_ids: [] }),
+      idsToAudio: async () => ({ audio: new Float32Array(2400), sampling_rate: 24000 }),
+      speak: (text: string, speed: number) => {
+        counts.speaks++;
+        if (opts.hang) return new Promise<{ audio: Float32Array; sampling_rate: number }>(() => {}); // never settles
+        return Promise.resolve({ audio: new Float32Array(2400), sampling_rate: 24000 });
+      },
+    };
+    return { voice, counts };
+  }
+
+  await test("neural ENGLISH renders are cached per (text, rate): repeats replay the buffer, not re-infer", async () => {
+    const { voice, counts } = fakeNeuralVoiceHarness();
+    neuralVoice.__setNeuralVoiceForTests(voice);
+    await neuralVoice.renderNeuralEnglish("earth", 0.85);
+    await neuralVoice.renderNeuralEnglish("earth", 0.85); // same key → cache hit
+    expect(counts.speaks).toBe(1);
+    await neuralVoice.renderNeuralEnglish("earth", 1); // different rate → different key
+    expect(counts.speaks).toBe(2);
+  });
+
+  await test("ENGLISH loop with neural ready: one render for ALL repeats, item heard each time", async () => {
+    const { voice, counts } = fakeNeuralVoiceHarness();
+    neuralVoice.__setNeuralVoiceForTests(voice);
+    const ctrl = audioCore.createPlayback({
+      items: [{ text: "hello", lang: "english" }],
+      profile: { repeatEach: 3, pauseBetweenMs: 15, rate: 0.85 },
+    });
+    ctrl.start();
+    await waitFor(() => !ctrl.getState().playing, 10000);
+    await wait(50);
+    // ONE inference served all three repeats (the pre-fix code rendered ×3).
+    expect(counts.speaks).toBe(1);
+    // The neural buffer actually played (and ran to its end) all 3 times.
+    expect(fake.started.filter((s) => s.kind === "buffer").length).toBe(3);
+    expect(fake.ended.filter((s) => s.kind === "buffer").length).toBe(3);
+    expect(fake.overlapViolations).toBe(0);
+    expect(ctrl.getState().playing).toBe(false);
+  });
+
+  await test("ENGLISH render that HANGS: the ladder takes over after the render timeout; a late render never sounds", async () => {
+    speech.__setNeuralRenderTimeoutForTests(120); // shrink the hang guard
+    const { voice, counts } = fakeNeuralVoiceHarness({ hang: true });
+    neuralVoice.__setNeuralVoiceForTests(voice);
+    const handle = speech.startEnglishVoice("the gate");
+    expect(handle.kind).toBe("neural");
+    await handle.whenEnded; // resolves via the LADDER, not a hung inference
+    // The ladder utterance was the voice that sounded.
+    expect(fake.started.some((s) => s.kind === "utterance" && s.text === "the gate")).toBe(true);
+    // A render that resolves LATE (the hang releases after the fallback owns
+    // the air) must never start a buffer — no two voices at once.
+    await wait(120);
+    expect(fake.started.some((s) => s.kind === "buffer")).toBe(false);
+    expect(counts.speaks).toBe(1); // exactly one (hung) render was attempted
+  });
+
+  await test("ENGLISH render that REJECTS falls back to the ladder immediately (chain intact)", async () => {
+    const failing = {
+      tokenize: (ipa: string) => ({ input_ids: [] }),
+      idsToAudio: async () => ({ audio: new Float32Array(2400), sampling_rate: 24000 }),
+      speak: () => Promise.reject(new Error("render failed")),
+    };
+    neuralVoice.__setNeuralVoiceForTests(failing);
+    const handle = speech.startEnglishVoice("the gate");
+    await handle.whenEnded;
+    expect(fake.started.some((s) => s.kind === "utterance" && s.text === "the gate")).toBe(true);
+    expect(fake.ended.some((s) => s.kind === "utterance" && s.text === "the gate")).toBe(true);
     expect(fake.canceledBeforeStart).toEqual([]);
   });
 // (was afterAll)
