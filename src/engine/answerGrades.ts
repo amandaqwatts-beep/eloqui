@@ -120,6 +120,12 @@ export interface GradedAnswer {
    *  paradigm tables (possibly empty when the captures carry nothing for
    *  the words; never invented). Null on non-rejected verdicts. */
   correction: CorrectionApparatus | null;
+  /** OWNER BUG 2026-12-20 (bug-11): on an entirely-right verdict the student's
+   *  own form is echoed as correct first, and the canonical glossed string
+   *  rides here second — "the entry's gloss reads …" — so the feedback never
+   *  displays ONLY the canonical string. Null on true-perfect and Latin
+   *  entirely-right verdicts (there the echo is the confirmation). */
+  glossNote: string | null;
 }
 
 /** One captured dictionary entry of the correction apparatus. */
@@ -1079,16 +1085,19 @@ function pickTrivia(
   // then the host lesson's own captured tips (Book 1's teaching-step lore);
   // then the host Book-2 section's boxed mottoes (verbatim quote + source from
   // the captures — the section's stand-in lore, since composed spine lessons
-  // carry no teaching steps).
+  // carry no teaching steps). Word-citing lore must ALSO pass the on-screen
+  // relevance gate (owner bug 2026-12-20): an aside may cite only words the
+  // current exercise renders — mottoes are self-contained quotes and stay out
+  // of the gate.
   const tied = bank.itemFacts.filter((f) => {
     if (!taughtTip(f)) return false;
     for (const t of item) if (f.tokens.has(t)) return true;
     return false;
-  });
+  }).filter((f) => asideOnScreen(f.text, ex));
   const lessonTips: TriviaFact[] = [];
   if (ctx.lesson) {
     for (const step of ctx.lesson.teachingSteps ?? []) {
-      if (step.tip) lessonTips.push(fact(step.tip));
+      if (step.tip && asideOnScreen(step.tip, ex)) lessonTips.push(fact(step.tip));
     }
   }
   const mottoes = sectionPrefix
@@ -1157,6 +1166,234 @@ function entryLine(ex: GeneratedExercise): string | null {
     return `"${latin}" — ${gloss.replace(/[{}]/g, "").trim()}.`;
   }
   return null;
+}
+
+// ── OWNER BUG 2026-12-20 (bug-10): the macron note fires only where the
+// macron is informative ─────────────────────────────────────────────────────
+// The 12-07 note ("Also correct — written without the macron") affirmed the
+// answer, but it rode EVERY macron-less typing of a macron-bearing canonical
+// — and the owner's playtest ear called it "really not related" where the
+// whole answer was unmarked anyway (students type without macrons by habit).
+// The note now shows only when it informs:
+//   (a) the macron is load-bearing — a DIFFERENT captured word shares the
+//       unmarked spelling (līber "free" / liber "book"; mālus "apple tree" /
+//       malus "bad"), so the unmarked form was otherwise in question; or
+//   (b) the host lesson itself teaches vowel length / accent (the captured
+//       phonetics topics — macrons are the item at hand).
+// Everywhere else the verdict stays a quiet ACCEPTED pass and the macron'd
+// spelling still shows as the most-correct form (the 12-07 contract's other
+// half, untouched).
+
+/** Captured candidates for macron minimal pairs: macronless head key → every
+ *  capture under it, kept macron-DISTINCT (the captures re-record one word
+ *  macron-less and macron'd side by side — the glosses decide, see below).
+ *  Captured data only, walked once. */
+interface MacronCandidate {
+  /** The headword's macron-SENSITIVE lowercase spelling. */
+  display: string;
+  /** The captured meaning words of the entry (stopwords and <3 letters
+   *  dropped — "he/she came" must not bridge two captures through "she"). */
+  glossWords: Set<string>;
+}
+const GLOSS_STOPWORDS = new Set([
+  "the",
+  "and",
+  "she",
+  "his",
+  "her",
+  "its",
+  "for",
+  "with",
+  "from",
+  "into",
+  "one",
+]);
+let MACRON_PAIRS: Map<string, MacronCandidate[]> | null = null;
+function macronPairBank(): Map<string, MacronCandidate[]> {
+  if (MACRON_PAIRS) return MACRON_PAIRS;
+  const bank = new Map<string, MacronCandidate[]>();
+  for (const v of capturedVocabStream()) {
+    const latin = typeof v.latin === "string" ? v.latin.trim() : "";
+    const english = typeof v.english === "string" ? v.english : "";
+    if (!latin) continue;
+    const head = latin.replace(/\([^()]*\)/g, " ").split(",")[0].trim();
+    if (!head) continue;
+    const key = normKey(head);
+    if (!key || key.length < 3) continue;
+    const display = head.toLowerCase();
+    const glossWords = new Set(
+      english
+        .replace(/[{}]/g, "")
+        .toLowerCase()
+        .split(/[^a-z]+/)
+        .filter((w) => w.length > 2 && !GLOSS_STOPWORDS.has(w)),
+    );
+    const list = bank.get(key) ?? [];
+    if (!list.some((e) => e.display === display && e.glossWords.size === glossWords.size && [...e.glossWords].every((w) => glossWords.has(w)))) {
+      list.push({ display, glossWords });
+      bank.set(key, list);
+    }
+  }
+  MACRON_PAIRS = bank;
+  return bank;
+}
+
+/** True when some OTHER captured word shares this word's unmarked spelling
+ *  with a genuinely different meaning — the macron carries meaning there, so
+ *  the note informs. Two captures count as different words when their
+ *  captured glosses share no meaning word (re-captures of ONE word keep an
+ *  overlapping gloss even when their macrons disagree). */
+function macronLoadBearing(word: string): boolean {
+  const key = normKey(word);
+  if (!key || key.length < 3) return false;
+  const list = macronPairBank().get(key);
+  if (!list || list.length < 2) return false;
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      const a = list[i];
+      const b = list[j];
+      const shared = [...a.glossWords].some((w) => b.glossWords.has(w));
+      if (!shared) return true;
+    }
+  }
+  return false;
+}
+
+/** The phonetics topics that teach length/accent themselves — the note is
+ *  on-topic in those lessons regardless of any minimal pair. */
+const MACRON_TOPIC_IDS = new Set([
+  "vowel-pronunciation",
+  "accent-rules",
+  "syllable-quantity",
+]);
+
+/** Whether the note informs for THIS canonical: a load-bearing word anywhere
+ *  in it (the entry's own head, or any long-vowel word of a sentence), or a
+ *  host lesson that teaches macrons. */
+function macronNoteInformative(
+  canonical: string,
+  lessonTeachesMacrons: boolean,
+): boolean {
+  if (lessonTeachesMacrons) return true;
+  const head = canonical.replace(/\([^()]*\)/g, " ").split(",")[0].trim();
+  if (head && macronLoadBearing(head)) return true;
+  for (const raw of canonical.split(/[^\p{L}\p{N}]+/u)) {
+    if (raw.length >= 3 && hasDiacritics(raw) && macronLoadBearing(raw)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// ── OWNER BUG 2026-12-20 (bug-12): asides reference only words on screen ────
+// The taught-through ceiling already blocks untaught lore; the playtest then
+// caught the RELEVANCE half: an item-tied aside citing nostrōrum/mīlitum on
+// an exercise that renders neither word ("really not related"). Ring (a)
+// asides (item-tied tips and the host lesson's tips) may now serve only when
+// every Latin word they cite is either the item's own drilled headword
+// (stamped vocabLatin — the card's own word) or present in the exercise's
+// rendered surface (prompt / options / pairs). Citation detection is
+// captured-only and deterministic: words carrying macrons are always Latin,
+// and macron-stripped tokens matching a captured entry's latin side count.
+// The footnote ring (keyed to the drilled word itself) and the boxed mottoes
+// (self-contained quotes) are exempt; rings (b)/(c) stay topic-gated.
+
+/** Macron-stripped tokens (≥3 chars) of every captured vocab latin side —
+ *  the captured-only detector's word list. */
+let CITED_LATIN: Set<string> | null = null;
+function citedLatinBank(): Set<string> {
+  if (CITED_LATIN) return CITED_LATIN;
+  const set = new Set<string>();
+  for (const v of capturedVocabStream()) {
+    const latin = typeof v.latin === "string" ? v.latin : "";
+    for (const t of normKey(latin).split(" ")) {
+      if (t.length >= 3) set.add(t);
+    }
+  }
+  CITED_LATIN = set;
+  return set;
+}
+
+/** The Latin words an aside text cites (macron-stripped keys, deduped). */
+function citedLatinWords(text: string): string[] {
+  const bank = citedLatinBank();
+  const out: string[] = [];
+  for (const raw of text.split(/[^\p{L}\p{N}]+/u)) {
+    if (raw.length < 3) continue;
+    const key = normKey(raw);
+    if (!key || key.length < 3) continue;
+    if ((hasDiacritics(raw) || bank.has(key)) && !out.includes(key)) {
+      out.push(key);
+    }
+  }
+  return out;
+}
+
+/** The exercise's rendered surface — what the student sees on screen. */
+function visibleTokens(ex: GeneratedExercise): Set<string> {
+  const out = new Set<string>();
+  const add = (s: unknown) => {
+    if (typeof s !== "string") return;
+    for (const t of normKey(s).split(" ")) {
+      if (t.length >= 3) out.add(t);
+    }
+  };
+  add(ex.prompt);
+  if (Array.isArray(ex.options)) for (const o of ex.options) add(o);
+  if (Array.isArray(ex.pairs)) {
+    for (const p of ex.pairs) {
+      add(p.left);
+      add(p.right);
+    }
+  }
+  return out;
+}
+
+/** The item's own drilled headword (the stamped vocabLatin only — the hidden
+ *  translation lemmas are NOT the card's word and stay out). */
+function ownHeadTokens(ex: GeneratedExercise): Set<string> {
+  const out = new Set<string>();
+  const vl = (ex as { vocabLatin?: unknown }).vocabLatin;
+  if (typeof vl === "string" && vl.trim()) {
+    for (const t of normKey(vl).split(" ")) {
+      if (t.length >= 3) out.add(t);
+    }
+  }
+  return out;
+}
+
+/** Same headword family: identical, or one a ≥4-letter prefix of the other
+ *  (an inflected form of the drilled word — "classī" of "classis"). */
+function sameFamily(cited: string, own: Iterable<string>): boolean {
+  for (const t of own) {
+    if (t === cited) return true;
+    const shared = sameStem(t, cited);
+    if (
+      shared &&
+      (t.startsWith(cited) || cited.startsWith(t)) &&
+      Math.min(t.length, cited.length) >= 4
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether an aside may serve on THIS exercise: every Latin word it cites is
+ *  on screen (prompt/options/pairs) or is the item's own headword. Exported
+ *  for the relevance gate's own tests (the same internal-export pattern as
+ *  latinMottoText / latin2SectionGrammarTopics). */
+export function asideOnScreen(text: string, ex: GeneratedExercise): boolean {
+  const cited = citedLatinWords(text);
+  if (cited.length === 0) return true;
+  const visible = visibleTokens(ex);
+  const own = ownHeadTokens(ex);
+  for (const c of cited) {
+    if (visible.has(c)) continue;
+    if (sameFamily(c, own)) continue;
+    return false;
+  }
+  return true;
 }
 
 // ── EXTENSION 2: the correction apparatus (rejections teach — owner 12-13) ─
@@ -1667,6 +1904,7 @@ function matchAnswer(
   given: string,
   canonical: string,
   ex: GeneratedExercise,
+  lessonTeachesMacrons: boolean,
 ): TierOutcome {
   const ki = isEnglishAnswer(ex) ? englishKey(given) : answerKey(given);
   const kc = isEnglishAnswer(ex) ? englishKey(canonical) : answerKey(canonical);
@@ -1676,14 +1914,21 @@ function matchAnswer(
     // technically correct: pass it, show the macron. The note AFFIRMS the
     // answer (owner bug 2026-12-07: "no one wants to be marked imperfect for
     // not caring to write a macron") — the most-correct form below shows the
-    // macron'd spelling without any mark-down reading. Likewise an English
-    // answer that matches only after article/infinitive stripping ("love"
-    // for the canonical "to love") is technically correct, not canonical.
+    // macron'd spelling without any mark-down reading. OWNER BUG 2026-12-20
+    // (bug-10): the note now fires only where it INFORMS — a load-bearing
+    // macron (a captured minimal pair) or a macron-teaching lesson — so a
+    // wholly unmarked answer gets a quiet pass, the macron'd spelling still
+    // shown as the most-correct form. Likewise an English answer that matches
+    // only after article/infinitive stripping ("love" for the canonical
+    // "to love") is technically correct, not canonical.
     if (hasDiacritics(canonical) && !hasDiacritics(given)) {
-      return {
-        tier: "accepted",
-        note: `Also correct — written without the macron: ${canonical}.`,
-      };
+      if (macronNoteInformative(canonical, lessonTeachesMacrons)) {
+        return {
+          tier: "accepted",
+          note: `Also correct — written without the macron: ${canonical}.`,
+        };
+      }
+      return { tier: "accepted", note: null };
     }
     if (isEnglishAnswer(ex) && answerKey(given) !== answerKey(canonical)) {
       return {
@@ -1765,7 +2010,16 @@ function matchAnswer(
   // difference, the answer may not be called wrong at all.
   const articulated = rejectionAnalysis(given, canonical, ex);
   if (!articulated) {
-    return { tier: "perfect", note: null };
+    // OWNER BUG 2026-12-20 (bug-11): the entirely-right verdict must echo the
+    // STUDENT's own form as correct (the screen does that) and carry the
+    // canonical glossed string only as a second note — displaying the
+    // canonical alone made a right answer read as wrong.
+    return {
+      tier: "perfect",
+      note: isEnglishAnswer(ex)
+        ? `Also correct — the entry's gloss reads ${canonical}.`
+        : null,
+    };
   }
   return {
     tier: "rejected",
@@ -1783,6 +2037,12 @@ function matchAnswer(
  */
 export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
   const date = ctx.date ?? utcDateStr();
+  // OWNER BUG 2026-12-20 (bug-10): does the host lesson itself teach vowel
+  // length / accent? Then the macron note is on-topic there regardless of
+  // any captured minimal pair.
+  const lessonTeachesMacrons = topicsForLesson(ctx.lesson).some((t) =>
+    MACRON_TOPIC_IDS.has(t.id),
+  );
   return ({ exercise, given, kind }): GradedAnswer => {
     const canonical = canonicalOf(exercise);
 
@@ -1804,6 +2064,7 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
         given,
         reason: perfect ? null : "The answers were revealed — every correct match is shown above.",
         correction: null,
+        glossNote: null,
       };
     }
 
@@ -1819,15 +2080,19 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
         given,
         reason: "No answer was given — the item's answer stands below.",
         correction: null,
+        glossNote: null,
       };
     }
 
-    const outcome = matchAnswer(given, canonical, exercise);
+    const outcome = matchAnswer(given, canonical, exercise, lessonTeachesMacrons);
 
     if (outcome.tier === "perfect") {
       // Canonical-exact — or EXTENSION 1's entirely-right verdict: the
       // difference could not be articulated, so the answer may not be called
-      // wrong. Both earn trivia (the Aside), never remediation.
+      // wrong. Both earn trivia (the Aside), never remediation; the
+      // entirely-right English verdict additionally carries the canonical
+      // gloss as a SECOND note (bug-11), the student's own form being the
+      // headline echo.
       return {
         tier: "perfect",
         correct: true,
@@ -1837,6 +2102,7 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
         given,
         reason: null,
         correction: null,
+        glossNote: outcome.note ?? null,
       };
     }
 
@@ -1851,6 +2117,7 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
         given,
         reason: null,
         correction: null,
+        glossNote: null,
       };
     }
 
@@ -1863,6 +2130,7 @@ export function buildGradeChecker(ctx: GradeContext = {}): GradeChecker {
       given,
       reason: outcome.rejection?.reason ?? null,
       correction: outcome.rejection?.correction ?? null,
+      glossNote: null,
     };
   };
 }

@@ -31,6 +31,7 @@ import {
   latinMottoText,
   latin2SectionPrefix,
   latin2SectionGrammarTopics,
+  asideOnScreen,
 } from "~/engine/answerGrades";
 import { isEnglishAnswerPrompt } from "~/engine/answers";
 import type { GeneratedExercise } from "~/engine/fallbackGenerator";
@@ -151,7 +152,51 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   ok("macron-less spelling of a macron-bearing form accepted", g.tier === "accepted", g.tier);
   ok("macron acceptance passes the loop", g.correct === true);
   ok("macron acceptance shows the most-correct form", g.mostCorrect === "īnsula");
-  ok("macron acceptance carries the macron note", (g.helpfulInfo ?? "").includes("īnsula"), g.helpfulInfo);
+  // OWNER BUG 2026-12-20 (bug-10): the macron note fires only where the
+  // macron INFORMS — īnsula has no captured minimal pair and no macron-
+  // teaching host lesson, so a wholly unmarked answer gets a quiet pass
+  // (the macron'd spelling still shows as the most-correct form above).
+  ok(
+    "macron note silent without a minimal pair or a macron lesson",
+    !(g.helpfulInfo ?? "").startsWith("Also correct — written without the macron"),
+    g.helpfulInfo,
+  );
+
+  // Where the macron IS load-bearing — a captured minimal pair (lātus "wide"
+  // vs lātus "carried", the participle of ferō — the unmarked "latus" collides
+  // with both) — the affirmation note still rides the acceptance.
+  const pair: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give the Latin word for "wide": ___',
+    answer: "lātus",
+    vocabLatin: "lātus",
+    sourceGloss: "wide",
+  };
+  const gPair = check({ exercise: pair, given: "latus", kind: "typed" });
+  ok("load-bearing macron accepted", gPair.tier === "accepted" && gPair.correct === true, gPair.tier);
+  ok(
+    "load-bearing macron carries the affirmation note",
+    (gPair.helpfulInfo ?? "").startsWith("Also correct — written without the macron") &&
+      (gPair.helpfulInfo ?? "").includes("lātus"),
+    gPair.helpfulInfo,
+  );
+
+  // A host lesson that itself teaches length/accent keeps the note on-topic
+  // even without a minimal pair (the Foundations lessons §§9–13 context).
+  const macLesson = { id: 402, teachingSteps: [] } as unknown as Lesson;
+  const len: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give the Latin word for "I said": ___',
+    answer: "dīxī",
+    vocabLatin: "dīxī",
+    sourceGloss: "I said",
+  };
+  const gLen = buildGradeChecker({ lesson: macLesson })({
+    exercise: len,
+    given: "dixi",
+    kind: "typed",
+  });
+  ok("macron-teaching lesson keeps the note on-topic", (gLen.helpfulInfo ?? "").startsWith("Also correct — written without the macron"), gLen.helpfulInfo);
 
   // The macron-bearing spelling itself is perfect.
   const gp = check({ exercise: ex, given: "īnsula", kind: "typed" });
@@ -959,16 +1004,18 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   ok("bug 12-07: macron-less permuted copular answer accepted", g2.tier === "accepted" && g2.correct === true, g2);
   const g3 = check({ exercise: mac, given: "vita donum est", kind: "typed" });
   ok("bug 12-07: macron-less exact answer accepted (not rejected)", g3.tier === "accepted" && g3.correct === true, g3);
-  // (2) OWNER-3: the verdict label — the macron note AFFIRMS the answer; it
-  // never reads as a mark-down ("the macron matters" is gone), and the
-  // most-correct form still shows the macron'd spelling.
+  // (2) OWNER-3 (12-07) refined by OWNER BUG 2026-12-20 (bug-10): the macron
+  // note AFFIRMS the answer where it informs (never "the macron matters"),
+  // but it no longer rides a wholly unmarked answer whose macron carries no
+  // captured meaning — the macron'd spelling still shows as the most-correct
+  // form. "vīta" has no captured minimal pair, so this pass is quiet.
   ok(
-    "bug 12-07: the macron note affirms — 'Also correct — written without the macron'",
-    (g3.helpfulInfo ?? "").startsWith("Also correct — written without the macron") &&
-      !(g3.helpfulInfo ?? "").includes("macron matters"),
-    g3.helpfulInfo,
+    "bug 12-07 → 12-20: macron-less exact answer accepted, note silent",
+    g3.tier === "accepted" &&
+      g3.mostCorrect === "vīta donum est." &&
+      !(g3.helpfulInfo ?? "").startsWith("Also correct — written without the macron"),
+    [g3.tier, g3.mostCorrect, g3.helpfulInfo],
   );
-  ok("bug 12-07: the macron note shows the macron'd most-correct form", (g3.helpfulInfo ?? "").includes("vīta donum est."), g3.helpfulInfo);
 
   // Guards: a dropped word, a wrong ending, and a second copula are never
   // rescued by the permutation rule.
@@ -1406,9 +1453,14 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   ok("taught-through: lesson-1 asides stay non-empty (other rings cover)", earlyNonEmpty);
   ok("taught-through: same day → same pick at lesson 1", earlyDeterministic);
 
-  // At lesson 52 — where absum itself is taught — the same item's tied pool
-  // admits the tip again (the seeded rotation surfaces it on some days).
-  let lateSeesIt = false;
+  // At lesson 52 — where absum itself is taught — the taught-through ceiling
+  // lifts, but the OWNER BUG 2026-12-20 relevance gate (bug-12) still applies:
+  // the tip cites ab-sum/ab-est/ab-sunt, words the "est"-only exercise never
+  // renders, so it may not serve even on its own lesson. A matching set whose
+  // grid DOES render sum/est/sunt admits it again (the seeded rotation
+  // surfaces it on some days).
+  let lateClean = true;
+  let lateNonEmpty = true;
   for (let i = 0; i < 365; i++) {
     const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
     const g = buildGradeChecker({ date, lesson: lesson52 })({
@@ -1416,9 +1468,37 @@ const check = buildGradeChecker({ date: "2026-11-22" });
       given: "he is",
       kind: "typed",
     });
+    if ((g.trivia ?? "").includes(AB_SUM)) lateClean = false;
+    if (g.trivia === null || g.trivia.length === 0) lateNonEmpty = false;
+  }
+  ok(
+    "relevance: at lesson 52 the absent-word tip still never serves on an est-only card",
+    lateClean,
+  );
+  ok("relevance: lesson-52 asides stay non-empty (other rings cover)", lateNonEmpty);
+
+  // Positive control: the same tip serves when the exercise renders the words
+  // it cites — a matching grid carrying sum/est/sunt.
+  const sumSet: GeneratedExercise = {
+    type: "matching",
+    prompt: "Match each form of sum with its meaning",
+    pairs: [
+      { left: "sum", right: "I am" },
+      { left: "est", right: "he is" },
+      { left: "sunt", right: "they are" },
+    ],
+  };
+  let lateSeesIt = false;
+  for (let i = 0; i < 365; i++) {
+    const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    const g = buildGradeChecker({ date, lesson: lesson52 })({
+      exercise: sumSet,
+      given: null,
+      kind: "match-complete",
+    });
     if ((g.trivia ?? "").includes(AB_SUM)) lateSeesIt = true;
   }
-  ok("taught-through: at lesson 52 the tip's own lesson serves it again", lateSeesIt);
+  ok("relevance: the tip serves again where its words are on screen", lateSeesIt);
 
   // Ring (b)/(c) gate: with a lesson-1 host, grammar-index lore from topics
   // whose earliest teaching lesson is beyond lesson 1 never serves (keyword
@@ -1456,6 +1536,135 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   }
   ok("taught-through: lesson-1 asides never carry an untaught topic's definition", noUntaughtDefs);
   ok("taught-through: asides stay non-empty across the two-item sweep", defSweepNonEmpty);
+}
+
+// ── OWNER BUGS 2026-12-20 — P1 feedback relevance ──────────────────────────
+{
+  // bug-11: "Wisdoms and the gate are" was accepted (entirely right) but the
+  // feedback displayed ONLY the canonical glossed string, so a right answer
+  // read as wrong. The entirely-right verdict now carries the canonical gloss
+  // as a SECOND note (glossNote); the screens echo the student's own form.
+  const sententia: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: sententia et porta sunt.",
+    answer: "the opinion and the gate are",
+    acceptableAnswers: ["opinion and gate are"],
+    explanation: '"sententia et porta sunt" — the opinion and the gate are.',
+  };
+  (sententia as { lemmas?: string[] }).lemmas = ["sententia", "porta", "sunt"];
+  const gw = check({ exercise: sententia, given: "Wisdoms and the gate are", kind: "typed" });
+  ok("bug-11: the entirely-right verdict still lands perfect", gw.tier === "perfect" && gw.correct === true, [gw.tier, gw.reason]);
+  ok(
+    "bug-11: the canonical gloss rides as the second note, not the headline",
+    gw.helpfulInfo === null &&
+      (gw.glossNote ?? "").startsWith("Also correct — the entry's gloss reads") &&
+      (gw.glossNote ?? "").includes("the opinion and the gate are"),
+    [gw.helpfulInfo, gw.glossNote],
+  );
+  // A true perfect verdict carries no gloss note — the echo IS the canonical.
+  const gp = check({ exercise: sententia, given: "the opinion and the gate are", kind: "typed" });
+  ok("bug-11: the canonical answer itself stays a bare perfect", gp.tier === "perfect" && gp.glossNote === null, gp.glossNote);
+  // A Latin entirely-right verdict echoes without a gloss phrasing.
+  const silvaAcc: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give the accusative singular of "silva": ___',
+    answer: "silvam",
+    acceptableAnswers: ["silvam"],
+    vocabLatin: "silva",
+  };
+  const gl = check({ exercise: silvaAcc, given: "sylvam", kind: "typed" });
+  ok("bug-11: an unexplained Latin answer earns no gloss note", gl.tier === "perfect" && gl.glossNote === null, [gl.tier, gl.glossNote]);
+
+  // bug-10: the wholly unmarked sentence answer gets a quiet pass — no macron
+  // note (no captured minimal pair, no macron-teaching lesson).
+  const passive: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: The enemy is being killed by the soldiers.",
+    answer: "Hostis ā mīlitibus necātur",
+    acceptableAnswers: ["hostis a militibus necatur"],
+    explanation: "ā + ablative marks the living agent (No. 764).",
+  };
+  const gu = check({ exercise: passive, given: "hostis a militibus necatur", kind: "typed" });
+  ok("bug-10: the wholly unmarked sentence is accepted quietly", gu.tier === "accepted" && gu.correct === true, gu.tier);
+  ok(
+    "bug-10: no macron note on a wholly unmarked answer",
+    !(gu.helpfulInfo ?? "").startsWith("Also correct — written without the macron"),
+    gu.helpfulInfo,
+  );
+  ok("bug-10: the macron'd spelling still shows as most-correct", gu.mostCorrect === "Hostis ā mīlitibus necātur", gu.mostCorrect);
+
+  // bug-12: an aside whose cited words the exercise never renders does not
+  // serve — the owner's lesson-58 sighting ("Read nostrōrum as agreeing with
+  // mīlitum — the thing possessed.") on an exercise about neither word.
+  const possessiveLesson = {
+    id: 9999,
+    teachingSteps: [
+      {
+        tip: "Read nostrōrum as agreeing with mīlitum — the thing possessed.",
+      },
+    ],
+  } as unknown as Lesson;
+  // The E→L shape: the words live only in the hidden answer.
+  const courageEl: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: The courage of our soldiers was great.",
+    answer: "Fortitūdō mīlitum nostrōrum māgna erat",
+    acceptableAnswers: ["fortitudo militum nostrorum magna erat"],
+    explanation: "nostrōrum agrees with mīlitum (the thing possessed).",
+  };
+  (courageEl as { lemmas?: string[] }).lemmas = ["fortitudo", "militum", "nostrorum", "magna", "erat"];
+  let asideBlocked = true;
+  for (let i = 0; i < 60; i++) {
+    const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    const g = buildGradeChecker({ date, lesson: possessiveLesson })({
+      exercise: courageEl,
+      given: "Fortitūdō mīlitum nostrōrum māgna erat",
+      kind: "typed",
+    });
+    if ((g.trivia ?? "").includes("nostrōrum")) asideBlocked = false;
+  }
+  ok("bug-12: the absent-word aside never serves on an English-prompt card", asideBlocked);
+  // The gate itself, direction by direction: the same lore passes when its
+  // words ARE the rendered prompt (L→E), and a vocab card's own headword may
+  // be cited even when hidden (E→L — the card is about that word).
+  const courageLe: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: Fortitūdō mīlitum nostrōrum māgna erat.",
+    answer: "the courage of our soldiers was great",
+    acceptableAnswers: ["courage of our soldiers was great"],
+    explanation: "nostrōrum agrees with mīlitum (the thing possessed).",
+  };
+  (courageLe as { lemmas?: string[] }).lemmas = ["fortitudo", "militum", "nostrorum", "magna", "erat"];
+  const tip = "Read nostrōrum as agreeing with mīlitum — the thing possessed.";
+  ok("bug-12: the gate blocks the hidden-answer citation (E→L)", asideOnScreen(tip, courageEl) === false, asideOnScreen(tip, courageEl));
+  ok("bug-12: the gate admits the rendered citation (L→E)", asideOnScreen(tip, courageLe) === true, asideOnScreen(tip, courageLe));
+  const vocabEl: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give the Latin word for "gate": ___',
+    answer: "porta",
+    vocabLatin: "porta",
+    sourceGloss: "gate",
+  };
+  ok(
+    "bug-12: the item's own headword may be cited even when hidden",
+    asideOnScreen("porta, ae — think of the porter who keeps the gate.", vocabEl) === true,
+    asideOnScreen("porta, ae — think of the porter who keeps the gate.", vocabEl),
+  );
+  // End to end, vocab cards keep serving asides (the tied pool carries the
+  // item's own lore) — the owner's sighting came from sentence/comprehension
+  // shapes, where the hidden-answer citation is now barred.
+  let vocabAsidesFlow = true;
+  const portaLesson = { id: 9998, teachingSteps: [] } as unknown as Lesson;
+  for (let i = 0; i < 30; i++) {
+    const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    const g = buildGradeChecker({ date, lesson: portaLesson })({
+      exercise: vocabEl,
+      given: "porta",
+      kind: "typed",
+    });
+    if (g.trivia === null || g.trivia.length === 0) vocabAsidesFlow = false;
+  }
+  ok("bug-12: vocab-card asides keep flowing", vocabAsidesFlow);
 }
 
 // ── Summary ───────────────────────────────────────────────────────────────

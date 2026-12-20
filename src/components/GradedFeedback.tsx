@@ -4,13 +4,16 @@
  * the verdict).
  *
  * Three tiers, one quiet scholarly voice:
- *   perfect  — the canonical form confirmed + trivia (an enrichment fact);
- *              never remediation. Trivia omitted gracefully when the captured
- *              pool has nothing for the item. Also the EXTENSION-1 verdict:
- *              an answer whose difference nothing captured could articulate
- *              counts as entirely right, with the Aside.
- *   accepted — technically correct, passed: helpful info (why it works /
- *              the captured entry note) + the most-correct form. Never a bare
+ *   perfect  — the student's own form echoed as correct + trivia (an
+ *              enrichment fact); never remediation. Trivia omitted gracefully
+ *              when the captured pool has nothing for the item. Also the
+ *              EXTENSION-1 verdict: an answer whose difference nothing
+ *              captured could articulate counts as entirely right — the echo
+ *              leads, the canonical gloss note rides second (owner bug
+ *              2026-12-20). The Aside follows.
+ *   accepted — technically correct, passed: the student's own form echoed as
+ *              correct, then the helpful info (why it works / the captured
+ *              entry note) and the most-correct form. Never a bare
  *              "Correct!".
  *   rejected — EXTENSION 1: a stated reason (a rejection without one is a
  *              grading bug). EXTENSION 2 — rejections teach, fully: the
@@ -28,19 +31,31 @@ export default function GradedFeedback({ grade }: { grade: GradedAnswer }) {
   const boxClass = grade.correct
     ? "bg-green-50 border border-green-300 text-green-800"
     : "bg-red-50 border border-red-300 text-red-700";
+  // OWNER BUG 2026-12-20 (bug-11): the feedback leads with the STUDENT's own
+  // form — a right answer that only sees the canonical string echoed back
+  // reads as wrong. The canonical glossed string follows as the second note.
+  const echo =
+    grade.given && grade.given.trim().length > 0
+      ? grade.given
+      : grade.mostCorrect;
 
   return (
     <div className={`rounded-xl p-4 text-sm font-medium leading-relaxed ${boxClass}`}>
       {grade.tier === "perfect" && (
-        <p>
-          ✅ <span className="font-bold">{grade.mostCorrect}</span> — correct.
-        </p>
+        <>
+          <p>
+            ✅ <span className="font-bold">{echo}</span> — correct.
+          </p>
+          {grade.glossNote && <p className="mt-1">{grade.glossNote}</p>}
+        </>
       )}
       {grade.tier === "accepted" && (
         <>
-          <p>✓ Accepted.</p>
-          {grade.helpfulInfo && <p>{grade.helpfulInfo}</p>}
           <p>
+            ✓ <span className="font-bold">{echo}</span> — correct.
+          </p>
+          {grade.helpfulInfo && <p className="mt-1">{grade.helpfulInfo}</p>}
+          <p className="mt-1">
             Most correct form:{" "}
             <em className="font-bold">{grade.mostCorrect}</em>.
           </p>
