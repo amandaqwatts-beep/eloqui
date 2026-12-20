@@ -504,9 +504,9 @@ async function waitFor(cond: () => boolean, timeoutMs = 8000, step = 20) {
   function fakeNeuralVoiceHarness(opts: { hang?: boolean } = {}) {
     const counts = { speaks: 0 };
     const voice = {
-      tokenize: (ipa: string) => ({ input_ids: [] }),
+      tokenize: (_ipa: string) => ({ input_ids: [] }),
       idsToAudio: async () => ({ audio: new Float32Array(2400), sampling_rate: 24000 }),
-      speak: (text: string, speed: number) => {
+      speak: (_text: string, _speed: number) => {
         counts.speaks++;
         if (opts.hang) return new Promise<{ audio: Float32Array; sampling_rate: number }>(() => {}); // never settles
         return Promise.resolve({ audio: new Float32Array(2400), sampling_rate: 24000 });
@@ -562,7 +562,7 @@ async function waitFor(cond: () => boolean, timeoutMs = 8000, step = 20) {
 
   await test("ENGLISH render that REJECTS falls back to the ladder immediately (chain intact)", async () => {
     const failing = {
-      tokenize: (ipa: string) => ({ input_ids: [] }),
+      tokenize: (_ipa: string) => ({ input_ids: [] }),
       idsToAudio: async () => ({ audio: new Float32Array(2400), sampling_rate: 24000 }),
       speak: () => Promise.reject(new Error("render failed")),
     };
