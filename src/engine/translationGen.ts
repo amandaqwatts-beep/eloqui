@@ -22,6 +22,11 @@
 import type { Language } from "~/data/languages";
 import type { Lesson, VocabularyItem } from "~/data/latinLessons";
 import { normalizeAnswer } from "~/engine/answers";
+import {
+  displayGloss,
+  fillEnglishTemplate,
+  isProperNounEntry,
+} from "~/engine/glossText";
 import { hashString, mulberry32 } from "~/engine/seededRandom";
 import { TRANSLATION_DIRECTION_SWITCH } from "~/data/settings";
 import { utcDateStr } from "~/engine/dailyLesson";
@@ -291,7 +296,13 @@ function slotGloss(slotDef: FrameSlot, item: VocabularyItem): string {
     // bare base form ("does not pray", not "does not prays").
     return slotDef.presentOnly ? base.replace(/s$/, "") : base;
   }
-  return item.english;
+  // OWNER BUGS 2026-12-20 (bugs 6/7): the entry gloss is a DICTIONARY entry —
+  // "horseman (pl., cavalry)", "plan, counsel", "Athens (pl.)". Rendered raw,
+  // the parentheticals and alternate meanings leak into prompts, answers and
+  // the most-correct form ("the plan, counsel is the horseman (pl.,
+  // cavalry)"). Every noun/adverb slot shows the entry's PRIMARY sense only
+  // (shared glossText rule); the full entry stays in the apparatus.
+  return displayGloss(item.english) || item.english;
 }
 
 /** Fill every slot from the bound (seeded picks); null when a slot is empty
@@ -301,9 +312,15 @@ function fillFrame(
   frame: SentenceFrame,
   bound: LessonBound,
   rng: () => number,
-): { latins: Record<string, string>; glosses: Record<string, string>; fillers: VocabularyItem[] } | null {
+): {
+  latins: Record<string, string>;
+  glosses: Record<string, string>;
+  proper: Set<string>;
+  fillers: VocabularyItem[];
+} | null {
   const latins: Record<string, string> = {};
   const glosses: Record<string, string> = {};
+  const proper = new Set<string>();
   const fillers: VocabularyItem[] = [];
   const usedLemmas = new Set<string>();
   // Frames with an accusative slot need transitive verbs ("the sword came the
@@ -321,9 +338,13 @@ function fillFrame(
     usedLemmas.add(normalizeAnswer(item.latin));
     latins[slotDef.role] = item.latin;
     glosses[slotDef.role] = slotGloss(slotDef, item);
+    // OWNER BUG 2026-12-20 (bugs 5/6): a proper-noun lemma never takes the
+    // template's article — "the Caesar heard the sign" / "the Italy and the
+    // poet are" are never correct English.
+    if (isProperNounEntry(item.latin)) proper.add(slotDef.role);
     fillers.push(item);
   }
-  return { latins, glosses, fillers };
+  return { latins, glosses, proper, fillers };
 }
 
 // ── Answers & variants ───────────────────────────────────────────────────
@@ -468,8 +489,12 @@ export function generateTranslationExercises(opts: {
 
     const itemDirection = directionFor(direction, out.length, difficulty);
     const lemmas = filled.fillers.map((f) => normalizeAnswer(f.latin));
+    // OWNER BUGS 2026-12-20 (bugs 5/6/7): articles never glue onto proper
+    // nouns and entry parentheticals/alternates never render (the shared
+    // glossText rules); a gloss that carries its own article collapses into
+    // the template's (dedupeArticles, owner bug 2026-12-07).
     const gloss = dedupeArticles(
-      frame.englishTemplate.replace(/\{(\w+)\}/g, (_, role: string) => filled.glosses[role] ?? ""),
+      fillEnglishTemplate(frame.englishTemplate, filled.glosses, filled.proper),
     );
     const answer = itemDirection === "latin-to-english" ? gloss : latin;
     const prompt =
@@ -568,8 +593,10 @@ export function generateCompoundExercises(opts: {
       latinParts.push(
         sf.latinTemplate.replace(/\{(\w+)\}/g, (_, role: string) => filled.latins[role] ?? ""),
       );
+      // Same root rules as the single-sentence generator (owner bugs
+      // 2026-12-20): no articles on proper nouns, no entry annotations.
       glossParts.push(
-        sf.englishTemplate.replace(/\{(\w+)\}/g, (_, role: string) => filled.glosses[role] ?? ""),
+        fillEnglishTemplate(sf.englishTemplate, filled.glosses, filled.proper),
       );
       allFillers.push(...filled.fillers);
     }

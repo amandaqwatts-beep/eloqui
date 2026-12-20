@@ -25,6 +25,7 @@ import type { GeneratedExercise } from "~/engine/fallbackGenerator";
 import type { GrammarTopic } from "~/data/grammarIndex";
 import type { VocabularyItem } from "~/data/latinLessons";
 import { normalizeAnswer } from "~/engine/answers";
+import { displayGloss } from "~/engine/glossText";
 import { hashString, mulberry32 } from "~/engine/seededRandom";
 
 /** Everything a generator may draw from — built ONCE per (section, phase,
@@ -95,14 +96,13 @@ function stripFootnotes(s: string): string {
   return s.replace(/[\u00b9\u00b2\u00b3\u2070-\u209f]/g, "");
 }
 
-/** The printed gloss cleaned for an answer/foil: braces and superscript
- *  footnote digits stripped (the capture's "consul²" is book metadata, not
- *  content — an honest typed "consul" must score), trimmed. */
+/** The printed gloss cleaned for an answer/foil: the shared glossText rule
+ *  (owner bugs 2026-12-20) — braces, superscript footnote digits, dictionary
+ *  parentheticals and alternate meanings all stripped to the primary sense
+ *  ("I (pl., we)" → "I"); the raw captured gloss stays on sourceGloss for
+ *  the grading apparatus. */
 function cleanGloss(english: string): string {
-  return english
-    .replace(/[{}]/g, "")
-    .replace(/[\u00b9\u00b2\u00b3\u2070-\u209f]/g, "")
-    .trim();
+  return displayGloss(english);
 }
 
 /** Alternate glosses: the printed alternates split on " / " also count. */
@@ -110,6 +110,23 @@ function glossAlternates(gloss: string): string[] {
   const out = [gloss];
   for (const part of gloss.split(/\s*\/\s*/)) {
     const p = part.trim();
+    if (p && !out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+/** The glosses that still SCORE on a fill whose displayed answer is the
+ *  primary sense (cleanGloss): the cleaned answer plus the RAW entry's
+ *  printed alternates (braces/footnote digits stripped) — the display shows
+ *  the primary sense only, the captured alternates stay acceptable. */
+function glossAcceptable(cleaned: string, raw: string): string[] {
+  const out = [cleaned];
+  for (const part of glossAlternates(raw)) {
+    const p = part
+      .replace(/[{}]/g, "")
+      .replace(/[\u00b9\u00b2\u00b3\u2070-\u209f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
     if (p && !out.includes(p)) out.push(p);
   }
   return out;
@@ -197,7 +214,7 @@ const genVocabRecall: SpecGenerator = (spec, ctx) => {
       ? `Give one English meaning of "${latin}": ___`
       : `Give the Latin word for "${gloss}": ___`,
     answer: toEnglish ? gloss : latin,
-    acceptableAnswers: toEnglish ? glossAlternates(gloss) : [latin, stripMacrons(latin)],
+    acceptableAnswers: toEnglish ? glossAcceptable(gloss, entry.english) : [latin, stripMacrons(latin)],
     explanation: `"${latin}" — ${entry.english}.`,
     // Graded-answer stamps: the captured entry's raw gloss feeds the
     // acceptance matcher's captured-alternate paths.
@@ -284,7 +301,7 @@ function translateInstance(
       type: "fill-in-blank",
       prompt: `Translate into English: ${latin}.`,
       answer: gloss,
-      acceptableAnswers: glossAlternates(gloss),
+      acceptableAnswers: glossAcceptable(gloss, entry.english),
       explanation: `"${latin}" — ${entry.english}.`,
       // Graded-answer stamps: the captured entry's raw gloss.
       vocabLatin: latin,
