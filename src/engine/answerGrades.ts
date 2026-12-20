@@ -376,13 +376,37 @@ function capturedSentencePass(
   const gt = sentenceTokens(given);
   if (ct.length !== gt.length || ct.length === 0) return null;
   const swaps: string[] = [];
-  for (let i = 0; i < ct.length; i++) {
-    if (ct[i] === gt[i]) continue;
-    const hit = sets.find((s) => s.words.has(ct[i]) && s.words.has(gt[i]));
-    if (!hit) return null; // an unexplained difference — never this pass
-    swaps.push(
-      `"${gt[i]}" is one of the captured meanings of "${hit.display}": ${hit.glosses.join("; ")}`,
-    );
+  if (ct.length === gt.length) {
+    for (let i = 0; i < ct.length; i++) {
+      if (ct[i] === gt[i]) continue;
+      const hit = sets.find((s) => s.words.has(ct[i]) && s.words.has(gt[i]));
+      if (!hit) return null; // an unexplained difference — never this pass
+      swaps.push(
+        `"${gt[i]}" is one of the captured meanings of "${hit.display}": ${hit.glosses.join("; ")}`,
+      );
+    }
+  } else {
+    // BUG-9 (2026-12-20): a gloss swap can shift the word COUNT (an extra or
+    // missing article-word around it). Align the shared words first, then the
+    // leftover canonical words must pair one-to-one with leftover answer
+    // words under ONE stamped entry's captured meanings — explained swap.
+    const pairs = lcsAlign(ct, gt);
+    const resC = ct.filter((_, ci) => !pairs[ci].some(Boolean));
+    const resG = gt.filter((_, gj) => !pairs.some((row) => row[gj]));
+    const used = new Set<number>();
+    for (const c of resC) {
+      const gi = resG.findIndex(
+        (g, k) => !used.has(k) && sets.some((s) => s.words.has(c) && s.words.has(g)),
+      );
+      if (gi < 0) return null; // unexplained — never this pass
+      used.add(gi);
+      const hit = sets.find((s) => s.words.has(c) && s.words.has(resG[gi]));
+      if (!hit) return null; // unexplained — never this pass
+      swaps.push(
+        `"${resG[gi]}" is one of the captured meanings of "${hit.display}": ${hit.glosses.join("; ")}`,
+      );
+    }
+    if (used.size !== resG.length) return null; // leftover answer words unexplained
   }
   if (swaps.length === 0 || swaps.length > 3) return null;
   return `Also correct — ${swaps.join("; ")}.`;
@@ -1362,6 +1386,29 @@ function multisetMinus(a: string[], b: string[]): string[] {
  *       order); a word that IS a captured meaning of another entry (English)
  *       or an exact captured headword (Latin) — the wrong word, named with
  *       its own entry. Anything else is unexplained. */
+/** Order-preserving alignment (exact-token LCS) — the honest diff for the
+ *  drop/add analysis (bug-9, 2026-12-20). The old greedy one-pass advanced a
+ *  single cursor, so ONE mismatch pushed every later canonical word into
+ *  `dropped` — a reason claiming drops that are standing in the answer.
+ *  LCS matches words that exist later; only the truly absent survive. */
+function lcsAlign(ct: string[], gt: string[]): boolean[][] {
+  const n = ct.length, m = gt.length;
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = ct[i] === gt[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const pairs: boolean[][] = Array.from({ length: n }, () => new Array(m).fill(false));
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (ct[i] === gt[j]) { pairs[i][j] = true; i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  return pairs;
+}
+
 function rejectionAnalysis(
   given: string,
   canonical: string,
@@ -1400,57 +1447,41 @@ function rejectionAnalysis(
     entriesForStamps();
   }
 
-  // 2. Word-count differences — order-preserving alignment.
+  // 2. Word-count differences — the HONEST order-preserving diff (bug-9,
+  // 2026-12-20): LCS alignment first, so a word is called dropped only when it
+  // truly is not in the answer anywhere; a same-stem pairing is a wrong FORM
+  // note, never a drop; and a dropped↔added pairing both owned by one stamped
+  // lemma's captured meanings is a gloss swap — the difference is explained,
+  // so NO note (the word-level acceptance pass above already accepted it).
   if (notes.length === 0 && gt.length !== ct.length) {
-    const dropped: string[] = [];
-    const added: string[] = [];
-    let consumed = 0;
-    let j = 0;
-    for (const c of ct) {
-      if (j < gt.length && gt[j] === c) {
-        j++;
-        consumed++;
-      } else if (j < gt.length && sameStem(c, gt[j])) {
-        notes.push(
-          `"${gt[j]}" is not the form the answer needs here — "${c}" is.`,
-        );
-        addEntry(idx.latin.get(normKey(c)) ?? idx.latin.get(normKey(gt[j])));
-        entriesForStamps();
-        j++;
-        consumed++;
-      } else {
-        dropped.push(c);
-      }
-    }
-    while (j < gt.length) {
-      added.push(gt[j]);
-      j++;
-    }
-    if (consumed === 0) {
-      // Zero overlap — the bare diff ("drops x; adds y") restates the
-      // difference instead of detecting a mistake. Articulate only when the
-      // answer is ONE captured word (its own entry names the wrong word);
-      // otherwise the difference stays unexplained.
+    const pairs = lcsAlign(ct, gt);
+    const dropped: string[] = ct.filter((_, ci) => !pairs[ci].some(Boolean));
+    const added: string[] = gt.filter(
+      (_, gj) => !pairs.some((row) => row[gj]),
+    );
+    if (dropped.length === ct.length && added.length === gt.length) {
+      // ZERO overlap (bug-9 guard, behavior restored): the bare diff
+      // ("drops x; adds y") restates the difference instead of detecting a
+      // mistake. Articulate only when the answer is ONE captured word (its
+      // own entry names the wrong word); otherwise unexplained.
       notes.length = 0;
-      dropped.length = 0;
-      added.length = 0;
       if (gt.length === 1) {
-        const t = gt[0];
+        const t0 = gt[0];
         if (english) {
-          const hits = (idx.english.get(t) ?? []).filter((e) => !stampedOwns(e));
+          const hits = (idx.english.get(t0) ?? []).filter((e) => !stampedOwns(e));
           if (hits.length > 0) {
             const e = hits[0];
             notes.push(
-              `"${t}" is a captured meaning of "${e.display}" (${e.glosses.join("; ")}) — this item asks for "${askedForOf(ex, canonical)}".`,
+              `"${t0}" is a captured meaning of "${e.display}" (${e.glosses.join("; ")}) — this item asks for "${askedForOf(ex, canonical)}".`,
             );
             entriesForStamps();
             addEntry(e);
           }
         } else {
-          const hit = idx.latin.get(normKey(t));
+          const hit = idx.latin.get(normKey(t0));
           if (hit && !stampedOwns(hit)) {
             notes.push(
-              `"${t}" is the captured entry "${hit.display}" (${hit.glosses.join("; ")}) — this item asks for "${askedForOf(ex, canonical)}".`,
+              `"${t0}" is the captured entry "${hit.display}" (${hit.glosses.join("; ")}) — this item asks for "${askedForOf(ex, canonical)}".`,
             );
             entriesForStamps();
             addEntry(hit);
@@ -1459,19 +1490,34 @@ function rejectionAnalysis(
       }
     } else {
       const quoteList = (words: string[]) =>
-        words.slice(0, 4).map((w) => `"${w}"`).join(", ") +
-        (words.length > 4 ? " …" : "");
-      if (dropped.length > 0) {
-        notes.push(
-          `The answer drops ${quoteList(dropped)} — every word of the sentence must be there.`,
-        );
+      words.slice(0, 4).map((w) => `"${w}"`).join(", ") +
+      (words.length > 4 ? " …" : "");
+    // Same-stem pairs: the word is present, only its FORM is wrong.
+    const residualD: string[] = [];
+    const residualA: string[] = [];
+    const consumedA = new Set<number>();
+    for (const d of dropped) {
+      const ai = added.findIndex((a, k) => !consumedA.has(k) && sameStem(d, a));
+      if (ai >= 0) {
+        consumedA.add(ai);
+        notes.push(`"${added[ai]}" is not the form the answer needs here — "${d}" is.`);
+        addEntry(idx.latin.get(normKey(d)) ?? idx.latin.get(normKey(added[ai])));
+      } else {
+        residualD.push(d);
       }
-      if (added.length > 0) {
-        notes.push(
-          `The answer adds ${quoteList(added)} — the sentence does not carry it.`,
-        );
-      }
-      entriesForStamps();
+    }
+    added.forEach((a, k) => { if (!consumedA.has(k)) residualA.push(a); });
+    if (residualD.length > 0) {
+      notes.push(
+        `The answer drops ${quoteList(residualD)} — every word of the sentence must be there.`,
+      );
+    }
+    if (residualA.length > 0) {
+      notes.push(
+        `The answer adds ${quoteList(residualA)} — the sentence does not carry it.`,
+      );
+    }
+      if (notes.length > 0) entriesForStamps();
     }
   }
 

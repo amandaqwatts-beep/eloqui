@@ -312,6 +312,7 @@ export function startLatinVoice(
   if (isNeuralVoiceReady()) return neuralThenFallback(
     () => renderNeuralLatin(text, mode, rate),
     () => inHouseThenLadderLatin(text, mode, rate, fallbackSpokenText),
+    neuralRenderTimeoutMs,
   );
   ensureNeuralVoiceLoaded(); // lazy-load on first audio use; this item rides link 2
   return inHouseThenLadderLatin(text, mode, rate, fallbackSpokenText);
@@ -347,18 +348,38 @@ function inHouseThenLadderLatin(
 }
 
 /**
+ * THE RENDER HANG GUARD (bug-2, 2026-12-20). The silent chain falls back on a
+ * render REJECTION — but a render that never settles (WASM worker stuck, OOM,
+ * throttled tab) is neither success nor failure: it just holds the item
+ * hostage in silence forever, and the whole queue stalls behind it ("English
+ * voice isn't playing"). So the chain hands the air to the fallback link after
+ * NEURAL_RENDER_TIMEOUT_MS; a render that resolves LATE is discarded (never
+ * two voices at once), and its buffer is already in the neuralVoice render
+ * cache for the next occurrence.
+ */
+export const NEURAL_RENDER_TIMEOUT_MS = 15_000;
+/** TEST-ONLY: shrink/stretch the render hang guard (self-contained suites). */
+let neuralRenderTimeoutMs = NEURAL_RENDER_TIMEOUT_MS;
+export function __setNeuralRenderTimeoutForTests(ms: number): void {
+  neuralRenderTimeoutMs = ms;
+}
+
+/**
  * The neural render wrapper: resolves the item's REAL end when the neural
  * buffer finishes; any render/playback failure drops SILENTLY to the next
  * chain link (the fallback starts at failure time, never a silent item); a
- * superseded render is discarded before it sounds.
+ * superseded render is discarded before it sounds; a render that HANGS is cut
+ * loose by the timeout and the fallback plays (NEURAL_RENDER_TIMEOUT_MS).
  */
 function neuralThenFallback(
   render: () => Promise<{ samples: Float32Array; sampleRate: number; durationSec: number }>,
   fallback: () => VoiceHandle,
+  timeoutMs?: number,
 ): VoiceHandle {
   const gen = ++neuralGen;
   stopSynthPlayback(); // a neural attempt supersedes an in-flight in-house buffer
   let settled = false;
+  let fallbackStarted = false; // the fallback link owns the air from here on
   let resolveEnded!: () => void;
   const whenEnded = new Promise<void>((resolve) => {
     resolveEnded = resolve;
@@ -370,6 +391,7 @@ function neuralThenFallback(
     }
   };
   const play = (audio: { samples: Float32Array; sampleRate: number }): boolean => {
+    if (fallbackStarted) return false; // late render — the ladder owns the air now
     const played = startBufferPlayback(audio.samples, audio.sampleRate, (src) => {
       neuralSource = src;
     });
@@ -384,16 +406,22 @@ function neuralThenFallback(
     (audio) => {
       if (settled) return; // superseded mid-render — the newer voice owns the air
       if (gen !== neuralGen) { finish(); return; }
-      if (!play(audio)) startFallback(); // no AudioContext / empty render
+      if (!play(audio) && !fallbackStarted) startFallback(); // no AudioContext / empty render
     },
     () => {
-      if (!settled) startFallback(); // SILENT fallback: the item still sounds
+      if (!settled && !fallbackStarted) startFallback(); // SILENT fallback: the item still sounds
     },
   );
   function startFallback(): void {
-    if (settled) return;
+    if (settled || fallbackStarted) return;
+    fallbackStarted = true;
     const fb = fallback();
     fb.whenEnded.then(finish);
+  }
+  if (typeof timeoutMs === "number" && timeoutMs > 0) {
+    setTimeout(() => {
+      if (gen === neuralGen && !settled && !fallbackStarted) startFallback();
+    }, timeoutMs);
   }
   return {
     kind: "neural",
@@ -413,6 +441,7 @@ export function startEnglishVoice(text: string, rate?: number): VoiceHandle {
       return neuralThenFallback(
         () => renderNeuralEnglish(text, rate),
         () => speakOnceHandle(text, { language: "english", rate }),
+        neuralRenderTimeoutMs,
       );
     }
     ensureNeuralVoiceLoaded(); // lazy-load on first audio use

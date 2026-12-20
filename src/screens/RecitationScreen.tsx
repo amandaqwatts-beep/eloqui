@@ -51,6 +51,9 @@ interface Props {
   onBack: () => void;
   /** ASR seam (spec §5) — v1 (Latin) passes nothing → pure self-rating. */
   evaluator?: RecitationEvaluator;
+  /** Beta bug-report affordance (PR #78 pattern): optional; the route renders
+   *  the ONE BugReportDialog — this only captures the context (bug-4). */
+  onReportBug?: () => void;
 }
 
 /** Ordered source chips; label = button text. */
@@ -80,6 +83,7 @@ export default function RecitationScreen({
   pronMode,
   onBack,
   evaluator,
+  onReportBug,
 }: Props) {
   const available = useMemo(
     () => lessons.slice(0, Math.max(0, Math.min(unlockedLessons, lessons.length))),
@@ -274,7 +278,7 @@ export default function RecitationScreen({
   const current: RecitationItem | undefined = session && !session.done ? items[session.index] : undefined;
 
   return (
-    <WindowFrame title="Speak" onBack={handleBack} variant="overlay">
+    <WindowFrame title="Speak" onBack={handleBack} variant="overlay" onReportBug={onReportBug}>
       <main className="px-4 py-8 text-burgundy-900">
         <div className="mx-auto max-w-xl">
           <h1 className="text-3xl font-black">🗣️ Recitation</h1>

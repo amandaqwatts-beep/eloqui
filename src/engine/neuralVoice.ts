@@ -56,6 +56,37 @@ export interface NeuralAudio {
   durationSec: number;
 }
 
+// ── Render cache: ONE inference per (text, rate) within a session ─────
+// The playback profiles repeat every item (listen ×3, sleep ×2, recitation
+// paced): before 2026-12-20 each repeat re-ran a FULL Kokoro inference —
+// seconds of silent WASM latency before the sound, so an English item sat in
+// dead air and read as "English voice isn't playing" on the live site (bug-2).
+// The pipeline is deterministic (no sampler, fixed speed), so the same text +
+// rate always renders the same waveform: render once, replay the buffer for
+// the repeats at zero cost. Bounded — the oldest entry is dropped.
+const NEURAL_CACHE_MAX = 10;
+const neuralCache = new Map<string, NeuralAudio>();
+
+function cacheKey(kind: string, text: string, rate?: number): string {
+  return `${kind}|${text}|${rate ?? 1}`;
+}
+
+/** Cached render when one exists; otherwise render once and remember it. */
+function serveOrCompute(key: string, compute: () => Promise<NeuralAudio>): Promise<NeuralAudio> {
+  const hit = neuralCache.get(key);
+  if (hit) return Promise.resolve(hit);
+  return compute().then((audio) => {
+    neuralCache.delete(key); // refresh insertion order (LRU by re-insert)
+    neuralCache.set(key, audio);
+    while (neuralCache.size > NEURAL_CACHE_MAX) {
+      const oldest = neuralCache.keys().next().value;
+      if (oldest === undefined) break;
+      neuralCache.delete(oldest);
+    }
+    return audio;
+  });
+}
+
 /** The one surface of kokoro-js this module uses (typed locally — the renderer
  *  is dynamically imported from the vendor CDN at first use). */
 interface KokoroVoice {
@@ -144,28 +175,50 @@ function tokenizerAlphabet(): Set<string> {
 /**
  * Render LATIN through OUR planner's phonemes → phoneme IDs → the model.
  * Throws on any failure (the voice stage falls back silently); resolves with
- * mono float32 at 24 kHz otherwise. Deterministic per (text, mode, rate).
+ * mono float32 at 24 kHz otherwise. Deterministic per (text, mode, rate) —
+ * and served from the render cache on a repeat (one inference per key).
  */
 export async function renderNeuralLatin(text: string, mode: LatinMode, rate?: number): Promise<NeuralAudio> {
-  const voice = readyVoice();
-  const ipa = latinTextToKokoroIpa(text, mode);
-  const filtered = filterToAlphabet(ipa, tokenizerAlphabet()).trim();
-  if (filtered.length === 0) throw new Error("neural voice: nothing speakable in the plan");
-  if (filtered.length > MAX_IPA_CHARS) throw new Error("neural voice: input exceeds the model's style window");
-  const { input_ids } = voice.tokenize(filtered);
-  const speed = clampSpeed(rate);
-  const raw = await voice.idsToAudio(input_ids, speed);
-  return toNeuralAudio(raw);
+  return serveOrCompute(cacheKey(`la:${mode}`, text, rate), async () => {
+    const voice = readyVoice();
+    const ipa = latinTextToKokoroIpa(text, mode);
+    const filtered = filterToAlphabet(ipa, tokenizerAlphabet()).trim();
+    if (filtered.length === 0) throw new Error("neural voice: nothing speakable in the plan");
+    if (filtered.length > MAX_IPA_CHARS) throw new Error("neural voice: input exceeds the model's style window");
+    const { input_ids } = voice.tokenize(filtered);
+    const speed = clampSpeed(rate);
+    const raw = await voice.idsToAudio(input_ids, speed);
+    return toNeuralAudio(raw);
+  });
 }
 
 /**
  * Render ENGLISH with the voice's native English capability (graphemizer ON —
  * allowed by the spec where license/inventory allow; Apache-2.0, English).
+ * Cached per (text, rate): the profiles repeat items, and each repeat must
+ * replay the buffer, not re-run inference (bug-2, 2026-12-20).
  */
 export async function renderNeuralEnglish(text: string, rate?: number): Promise<NeuralAudio> {
-  const voice = readyVoice();
-  const raw = await voice.speak(text, clampSpeed(rate));
-  return toNeuralAudio(raw);
+  return serveOrCompute(cacheKey("en", text, rate), async () => {
+    const voice = readyVoice();
+    const raw = await voice.speak(text, clampSpeed(rate));
+    return toNeuralAudio(raw);
+  });
+}
+
+/**
+ * TEST-ONLY: install a fake voice and mark the renderer ready, so the
+ * self-contained test suites (no bun:test, no CDN) can drive the neural
+ * chain. Production code never calls this. Pass null to reset.
+ */
+export function __setNeuralVoiceForTests(voice: KokoroVoice | null): void {
+  tts = voice;
+  state = voice ? "ready" : "idle";
+}
+
+/** TEST-ONLY: clear the render cache between tests (module-level state). */
+export function __resetNeuralCacheForTests(): void {
+  neuralCache.clear();
 }
 
 function readyVoice(): KokoroVoice {

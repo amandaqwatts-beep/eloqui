@@ -839,6 +839,7 @@ function LatinLessons() {
               lessons={latinLessons}
               unlockedLessons={lesson.unlockedLessons}
               onBack={() => setShowAudio(false)}
+              onReportBug={() => openBugReport({ screen: "audio-player" })}
             />
           )}
           {showRecite && (
@@ -848,6 +849,7 @@ function LatinLessons() {
               defaultLessonId={lesson.currentLesson.id}
               pronMode={pronMode}
               onBack={() => setShowRecite(false)}
+              onReportBug={() => openBugReport({ screen: "recitation" })}
             />
           )}
           {showSleepAudio && (
@@ -855,6 +857,7 @@ function LatinLessons() {
               title="Sleep Audio"
               onBack={() => setShowSleepAudio(false)}
               variant="overlay"
+              onReportBug={() => openBugReport({ screen: "sleep-audio" })}
             >
               <SleepAudioScreen
                 lessons={latinLessons}
