@@ -10,7 +10,7 @@
  *    inventory: short + macron vowels, all four diphthongs, every consonant
  *    including the classical aspirates, labiovelar qu, palatalized c/g/ti/sc
  *    (ecclesiastical), and the gn cluster.
- * 2. PROSODY: the stressed syllable carries the model's ˈ mark, macron
+ * 2. PROSODY: the stressed syllable's VOWEL carries the model's ˈ mark, macron
  *    syllables carry ː — i.e. macron length + §§9–13 stress travel through
  *    the mapping, so the model renders OUR plan, never its own guess.
  * 3. HYGIENE: only alphabet chars reach the model string; punctuation rides
@@ -97,14 +97,30 @@ await test("coverage: every planner token maps into the model alphabet (both mod
   }
 });
 
-await test("prosody: ˈ marks the stressed syllable and ː marks macron vowels", () => {
+await test("prosody: ˈ marks the stressed syllable's vowel and ː marks macron vowels", () => {
   // māter → MA-ter: first syllable heavy → stress 1 (§§9–13); long a → aː.
+  // ˈ rides the stressed VOWEL (espeak convention — never the onset).
   const ecc = latinTextToKokoroIpa("māter", "ecclesiastical");
-  expect(ecc.startsWith("ˈ")).toBe(true);
+  expect(ecc.startsWith("mˈ")).toBe(true);
   expect(ecc.includes("aː")).toBe(true);
-  // Classical īnsula: stress falls on IN (penult closed by ns → heavy).
+  // Classical īnsula: stress falls on IN (penult closed by ns → heavy); the
+  // stressed nucleus is word-initial, so ˈ still opens the string.
   const cls = latinTextToKokoroIpa("īnsula", "classical");
   expect(cls).toContain("ˈiːns");
+});
+
+await test("onset: ˈ never opens the sequence before a consonant (owner bugs 2026-12-21)", () => {
+  // The owner heard "eliterra" / "eporta": the old mapping emitted "ˈtɛrra" /
+  // "ˈpɔrta" — a sequence-leading ˈ + consonant is outside the model's
+  // espeak-style training distribution, and it hallucinated a leading voiced
+  // vowel (~70–80 ms of voicing before the first burst) and mangled the onset.
+  // The fix anchors ˈ to the stressed syllable's vowel.
+  const terra = latinTextToKokoroIpa("terra", "ecclesiastical");
+  expect(terra).toBe("tˈɛɹɹa"); // r → ɹ, the model's trained rhotic
+  const porta = latinTextToKokoroIpa("porta", "ecclesiastical");
+  expect(porta).toBe("pˈɔɹta");
+  expect(porta.startsWith("ˈp")).toBe(false);
+  expect(terra.startsWith("ˈt")).toBe(false);
 });
 
 await test("hygiene: only alphabet chars + pause symbols reach the model", () => {
@@ -133,7 +149,7 @@ await test("determinism: same text+mode → identical string", () => {
 
 await test("the Jesus special plan flows through the mapping", () => {
   const out = latinTextToKokoroIpa("Iesus", "ecclesiastical");
-  expect(out.startsWith("ˈ")).toBe(true); // ˈjɛ.zus — stressed ɛ per the captured special
+  expect(out.startsWith("jˈ")).toBe(true); // jˈɛzus — stressed ɛ per the captured special
   expect(out).toContain("j");
 });
 

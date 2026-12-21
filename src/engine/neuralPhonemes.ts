@@ -19,8 +19,18 @@
  *   - Labiovelar kʷ/kw → k + w (no labialization mark in the alphabet).
  *   - Diphthong offglide ̯ (unreleased) is dropped: aɪ̯ → a + ɪ, au̯ → a + ʊ.
  *   - Classical gn cluster → ɡ + n.
- * Prosody travels as symbols the model knows: ˈ before the stressed syllable
- * (its one primary-stress mark) and ː after macron vowels (its length mark).
+ * Prosody travels as symbols the model knows: ˈ anchored to the stressed
+ * syllable's VOWEL (its one primary-stress mark) and ː after macron vowels
+ * (its length mark). 2026-12-21 (owner playtest "eliterra"/"eporta"): ˈ rides
+ * the stressed syllable's NUCLEUS, never its onset — the model was trained on
+ * espeak-ng phoneme strings where ˈ sits immediately before the stressed
+ * vowel; a sequence-leading "ˈ + consonant" ("ˈtɛrra", "ˈpɔrta" — every word
+ * with word-initial stress + a consonantal onset) is out of that distribution
+ * and the model hallucinates a leading voiced vowel (~70–80 ms before any
+ * burst — heard as "e-li-terra", "e-porta") and mangles the onset. Vowel-anchored
+ * stress renders the consonant burst first (verified against the model's own
+ * espeak path); "ˈ + vowel" at sequence start is in-distribution (espeak emits
+ * it for vowel-initial stressed words, e.g. "ˈoʊpən").
  *
  * Pure TypeScript: zero imports from browser-only code (kokoro-js is imported
  * dynamically in neuralVoice.ts), so Bun tests can assert the full mapping.
@@ -128,17 +138,23 @@ function segment(text: string): Piece[] {
   return pieces;
 }
 
-/** One planned word → mapped phoneme chars with ˈ on the stressed syllable. */
+/** One planned word → mapped phoneme chars, ˈ on the stressed syllable's
+ *  VOWEL (espeak convention — see the header note; never before the onset). */
 function wordToKokoroIpa(plan: WordPlan): string {
   let out = "";
   for (const syll of plan.syllables) {
-    if (syll.stressed) out += STRESS_MARK;
     for (let pi = 0; pi < syll.phonemes.length; pi++) {
       const ipa = syll.phonemes[pi];
+      const isNucleus = pi === syll.nucleusIndex;
+      // ˈ rides the stressed syllable's NUCLEUS, not its onset: the model's
+      // training distribution anchors primary stress to the vowel (espeak-ng),
+      // and a sequence-leading "ˈ + consonant" hallucinates a leading vowel
+      // (owner bugs 2026-12-21: "eliterra" / "eporta").
+      if (isNucleus && syll.stressed) out += STRESS_MARK;
       let mapped = mapToken(ipa);
       // Macron length rides the model's ː mark: a long nucleus spelled without
       // one gets it appended (belt-and-braces; LONG_VOWEL tokens carry it).
-      if (pi === syll.nucleusIndex && syll.nucleusLong && !mapped.includes(LENGTH_MARK)) {
+      if (isNucleus && syll.nucleusLong && !mapped.includes(LENGTH_MARK)) {
         mapped += LENGTH_MARK;
       }
       out += mapped;
