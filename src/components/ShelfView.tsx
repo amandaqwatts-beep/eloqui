@@ -91,6 +91,17 @@ export default function ShelfView({ shelf }: ShelfViewProps) {
             ))}
           </div>
         </section>
+
+        {/* Free-zone link under the shelf (Drill Builder stage 1) — the shelf's
+            own print shop: worksheets from this shelf's taught-through words. */}
+        <div className="mt-8 border-t border-cream-300 pt-4">
+          <Link
+            to="/drill-builder"
+            className="font-book text-sm font-semibold text-burgundy-800 transition hover:text-burgundy-600"
+          >
+            🖨️ Drill Builder — printable worksheets from your words, with an answer key
+          </Link>
+        </div>
       </div>
     </main>
   );
