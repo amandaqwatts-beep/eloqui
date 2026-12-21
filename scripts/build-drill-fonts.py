@@ -93,6 +93,24 @@ styles = [
     ("italic", prep(I_TTF, 400, True)),
 ]
 
+# ── 3b. Advance widths (em units, from the subset normal face) ───────────
+# The pure layout engine (engine/drillSheetLayout.ts) wraps text and places
+# macron rules with the SAME metrics jsPDF uses for the embedded font.
+probe = TTFont(R_TTF)
+instantiateVariableFont(probe, {"wght": 400}, inplace=True)
+upem = probe["head"].unitsPerEm
+cmap = probe.getBestCmap()
+hmtx = probe["hmtx"]
+glyph_names = {cp: name for cp, name in cmap.items() if cp in codepoints}
+widths = {}
+for cp, gname in glyph_names.items():
+    if gname in hmtx.metrics:
+        widths[cp] = round(hmtx.metrics[gname][0] * 1000 / upem)
+default_width = 500
+missing = [cp for cp in codepoints if cp not in widths]
+for cp in missing:
+    widths[cp] = default_width
+
 # ── 4. Emit the TS module ─────────────────────────────────────────────────
 os.makedirs(SRC, exist_ok=True)
 parts = [
@@ -111,9 +129,14 @@ for name, blob in styles:
     b64 = base64.b64encode(blob).decode("ascii")
     parts.append(f'export const EBG_{name.upper()}_BASE64 =\n  "{b64}";')
     parts.append("")
+pairs = ",".join(f"{cp}:{w}" for cp, w in sorted(widths.items()))
+parts.append(f"/** Codepoint → advance width per 1000 em (subset normal face). */")
+parts.append(f'export const EBG_WIDTHS = "{pairs}";')
+parts.append(f"/** Em units the widths are scaled to (EB Garamond upem normalized). */")
+parts.append("export const EBG_WIDTH_UNITS = 1000;")
 written = "\n".join(parts) + "\n"
 with open(OUT, "w", encoding="utf-8") as f:
     f.write(written)
 sizes = {n: len(b) for n, b in styles}
-print(f"wrote {OUT} ({os.path.getsize(OUT)} bytes); font sizes: {sizes}")
+print(f"wrote {OUT} ({os.path.getsize(OUT)} bytes); font sizes: {sizes}; {len(widths)} widths; missing {len(missing)}")
 sys.exit(0)
