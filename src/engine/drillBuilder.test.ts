@@ -11,7 +11,6 @@ import {
   book1Pool,
   book2Pool,
   buildRecommendedSheet,
-  buildRounds,
   frontierLesson,
   removeWordFromSection,
   rerollSheet,
@@ -130,13 +129,13 @@ test("round glosses: display-gloss rules, no parentheticals, no article on prope
   const sheet = buildRecommendedSheet({ pool, seed: "s", title: "Latin Drill" });
   const leItems = sheet.sections[0].rounds[0].items;
   const aquila = leItems.find((i) => i.word.latin === "aquīla");
-  ok(aquila, "aquīla on the sheet");
+  ok(!!aquila, "aquīla on the sheet");
   eq(roundAnswer(aquila!), "eagle", "parenthetical annotation stripped from the key");
   const roma = leItems.find((i) => i.word.latin === "Rōma");
-  ok(roma, "Rōma on the sheet");
+  ok(!!roma, "Rōma on the sheet");
   eq(roundPrompt(roma!), "Rōma", "L→E prompt is the Latin headword");
   const elItem = sheet.sections[0].rounds[1].items.find((i) => i.word.latin === "Rōma");
-  ok(elItem, "Rōma in the E→L round");
+  ok(!!elItem, "Rōma in the E→L round");
   eq(roundPrompt(elItem!), "Rome", "E→L prompt is the display gloss");
   eq(roundAnswer(elItem!), "Rōma", "E→L answer is the Latin entry");
 });
@@ -199,12 +198,12 @@ test("roundsToGeneratedExercises: shared exercise shape with provenance", () => 
   const exs = roundsToGeneratedExercises(sheet.sections[0].rounds);
   eq(exs.length, sheet.sections[0].rounds.reduce((n, r) => n + r.items.length, 0), "one exercise per item");
   const el = exs.find((e) => e.prompt === "eagle");
-  ok(el, "E→L item mapped (prompt = gloss)");
+  ok(!!el, "E→L item mapped (prompt = gloss)");
   eq(el!.answer, "aquīla", "E→L answer is the Latin entry");
   ok(el!.acceptableAnswers.includes("aquila"), "macron-stripped alternate accepted");
   eq(el!.vocabLatin, "aquīla", "captured headword rides the exercise");
   const le = exs.find((e) => e.prompt === "aquīla");
-  ok(le, "L→E item mapped (prompt = Latin)");
+  ok(!!le, "L→E item mapped (prompt = Latin)");
   eq(le!.answer, "eagle", "L→E answer is the display gloss");
 });
 

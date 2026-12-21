@@ -5,7 +5,7 @@
  * Self-contained (no bun:test import) — run with:
  *   bun src/engine/drillSheetLayout.test.ts
  */
-import type { Lesson, VocabularyItem } from "~/data/latinLessons";
+import type { VocabularyItem } from "~/data/latinLessons";
 import { buildRecommendedSheet, type DrillPool } from "~/engine/drillBuilder";
 import {
   buildDoc,
@@ -14,7 +14,6 @@ import {
   MARGIN,
   PAGE_H,
   PAGE_W,
-  packPages,
   setWidthTable,
   textWidth,
   wrapText,
@@ -52,10 +51,6 @@ TABLE.set(0x20, 50);
 setWidthTable(TABLE);
 
 const w = (latin: string, english: string): VocabularyItem => ({ latin, english });
-const lessons: Lesson[] = [
-  { id: 1, title: "L1", concept: "c", vocabulary: [w("porta", "gate"), w("aquīla", "eagle"), w("silva", "forest")] } as Lesson,
-  { id: 2, title: "L2", concept: "c", vocabulary: [w("Rōma", "Rome")] } as Lesson,
-];
 const pool: DrillPool = {
   words: [w("porta", "gate"), w("aquīla", "eagle"), w("āra", "altar"), w("Rōma", "Rome")],
   book: "book1",
