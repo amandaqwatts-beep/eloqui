@@ -23,6 +23,13 @@ import type { Language } from "~/data/languages";
 import type { Lesson, VocabularyItem } from "~/data/latinLessons";
 import { normalizeAnswer } from "~/engine/answers";
 import {
+  fitsKind,
+  narrowObjAllows,
+  nounKindsFor,
+  verbFrameFor,
+  type FineKind,
+} from "~/data/latinSemantics";
+import {
   displayGloss,
   fillEnglishTemplate,
   isProperNounEntry,
@@ -307,17 +314,52 @@ function slotGloss(slotDef: FrameSlot, item: VocabularyItem): string {
 
 /** Fill every slot from the bound (seeded picks); null when a slot is empty
  *  (caller skips the frame and re-picks — the generator never emits an
- *  unanswerable item). */
-function fillFrame(
-  frame: SentenceFrame,
-  bound: LessonBound,
-  rng: () => number,
-): {
+ *  unanswerable item).
+ *
+ *  SMARTENING TRANCHE 1 (scoping design/smartening-tranche1-scoping-2026-12-21.md §a,
+ *  gap 3): the frames are now semantically filtered through the ported
+ *  Drill-Builder tables (src/data/latinSemantics.ts) so nonsense pairings
+ *  stop generating — "the war is the water" (pred-nom fine-kind mismatch),
+ *  "the sword prays" (a thing subject on a person-only verb), "the boy gave
+ *  the war" (an event object on do). The verb slot is picked FIRST so its
+ *  SEM_V frame can constrain the noun pools:
+ *    - subject slots fit the verb's subject kinds;
+ *    - accusative slots fit the verb's object kinds (+ OBJ_LEM narrow-object);
+ *    - predicate-nominative slots fit the SUBJECT's fine kind (the
+ *      subject-class restriction);
+ *    - a book verb whose object list is empty never takes a direct object.
+ *  UNCATALOGUED words (not in the tables) are unconstrained — today's
+ *  behaviour. A semantically emptied pool re-rolls the whole fill (≤12
+ *  tries, the HTML's retry loop); a genuinely empty base pool still returns
+ *  null and drops the frame, exactly as before. */
+const SEMANTIC_TRIES = 12;
+
+interface FilledFrame {
   latins: Record<string, string>;
   glosses: Record<string, string>;
   proper: Set<string>;
   fillers: VocabularyItem[];
-} | null {
+}
+
+function fillFrame(
+  frame: SentenceFrame,
+  bound: LessonBound,
+  rng: () => number,
+): FilledFrame | null {
+  const verbSlot = frame.slots.find((s) => s.kind === "verb");
+  for (let attempt = 0; attempt < SEMANTIC_TRIES; attempt++) {
+    const filled = tryFillFrame(frame, bound, rng, verbSlot);
+    if (filled !== "retry") return filled;
+  }
+  return null;
+}
+
+function tryFillFrame(
+  frame: SentenceFrame,
+  bound: LessonBound,
+  rng: () => number,
+  verbSlot: FrameSlot | undefined,
+): FilledFrame | "retry" | null {
   const latins: Record<string, string> = {};
   const glosses: Record<string, string> = {};
   const proper = new Set<string>();
@@ -328,20 +370,66 @@ function fillFrame(
   const transitiveOnly = frame.slots.some(
     (s) => s.kind === "noun" && s.case === "accusative",
   );
-  for (const slotDef of frame.slots) {
-    const pool = fillersForSlot(slotDef, bound, transitiveOnly).filter((w) => {
-      const k = normalizeAnswer(w.latin);
-      return !usedLemmas.has(k);
+  // The verb first: its SEM_V frame constrains the noun slots after it.
+  const orderedSlots = verbSlot
+    ? [verbSlot, ...frame.slots.filter((s) => s !== verbSlot)]
+    : frame.slots;
+  const pickedByRole = new Map<string, VocabularyItem>();
+  // The picked verb's SEM_V frame (undefined = uncatalogued — no constraint).
+  let subjKinds: FineKind[] | null = null;
+  let objKinds: FineKind[] | null = null;
+  let verbItem: VocabularyItem | null = null;
+
+  for (const slotDef of orderedSlots) {
+    const base = fillersForSlot(slotDef, bound, transitiveOnly);
+    if (base.length === 0) return null; // empty filler → drop the frame
+    let allowed: FineKind[] = [];
+    let narrowObj = false;
+    if (slotDef.kind === "verb") {
+      // (picked below — no kind filter on the verb itself)
+    } else if (slotDef.kind === "noun") {
+      if (subjKinds && /^subject/.test(slotDef.role)) {
+        allowed = subjKinds; // who can do the action
+      } else if (objKinds && slotDef.case === "accusative") {
+        allowed = objKinds; // what the verb can sensibly act on
+        narrowObj = true;
+      } else if (slotDef.role === "predicate") {
+        // The subject-class restriction (pred-nom-*): the predicate renames
+        // the subject, so it must be of the subject's fine kind. An
+        // uncatalogued subject imposes no restriction.
+        const subjItem = pickedByRole.get("subject");
+        if (subjItem) allowed = nounKindsFor(subjItem.latin) ?? [];
+      }
+    }
+    const pool = base.filter((w) => {
+      if (usedLemmas.has(normalizeAnswer(w.latin))) return false;
+      if (slotDef.kind === "noun" && !fitsKind(nounKindsFor(w.latin), allowed)) return false;
+      if (narrowObj && verbItem && !narrowObjAllows(verbItem.latin, w.latin)) return false;
+      return true;
     });
-    if (pool.length === 0) return null;
+    if (pool.length === 0) return "retry"; // semantic re-roll, not a capacity failure
     const item = pool[Math.floor(rng() * pool.length)];
     usedLemmas.add(normalizeAnswer(item.latin));
+    if (slotDef.kind === "verb") {
+      verbItem = item;
+      const vf = verbFrameFor(item.latin);
+      if (vf) {
+        subjKinds = vf.subj;
+        objKinds = vf.obj;
+        // A book verb with no sensible object never takes the frame's
+        // accusative slot ("flees the grain") — re-roll the verb.
+        if (objKinds.length === 0 && frame.slots.some((s) => s.kind === "noun" && s.case === "accusative")) {
+          return "retry";
+        }
+      }
+    }
     latins[slotDef.role] = item.latin;
     glosses[slotDef.role] = slotGloss(slotDef, item);
     // OWNER BUG 2026-12-20 (bugs 5/6): a proper-noun lemma never takes the
     // template's article — "the Caesar heard the sign" / "the Italy and the
     // poet are" are never correct English.
     if (isProperNounEntry(item.latin)) proper.add(slotDef.role);
+    pickedByRole.set(slotDef.role, item);
     fillers.push(item);
   }
   return { latins, glosses, proper, fillers };
