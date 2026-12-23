@@ -26,10 +26,7 @@ import {
   STARTER_FRAMES,
   generateTranslationExercises,
 } from "~/engine/translationGen";
-import {
-  boundUniverseForLesson,
-  buildLearnedUniverse,
-} from "~/engine/learnedUniverse";
+import { buildLearnedUniverse } from "~/engine/learnedUniverse";
 
 // ── Tiny harness (mirrors other engine tests) ────────────────────────────
 let passed = 0;
