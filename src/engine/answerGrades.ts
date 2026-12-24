@@ -2010,6 +2010,37 @@ function matchAnswer(
   // difference, the answer may not be called wrong at all.
   const articulated = rejectionAnalysis(given, canonical, ex);
   if (!articulated) {
+    // BUG 2026-12-23 ("shrug" accepted, owner-bugs-2026-12-23.md root cause
+    // 2): when nothing captured can articulate the difference AND the answer
+    // shares NO token with the canonical, it is not a near-miss — it is
+    // disjoint noise. On a Latin answer that reads as junk, not as a wrong
+    // word: it lands REJECTED with a generic reason naming the missing
+    // words. Only a single-token answer against a single-token canonical
+    // stays the 12-13 entirely-right verdict (the "ground" for "land"
+    // synonym near-miss on English meaning items — those are untouched).
+    if (!isEnglishAnswer(ex)) {
+      const gk = answerKey(given).split(" ").filter((t) => t.length > 0);
+      const ck = answerKey(canonical).split(" ").filter((t) => t.length > 0);
+      const disjoint =
+        gk.length > 0 &&
+        ck.length > 0 &&
+        (gk.length > 1 || ck.length > 1) &&
+        !lcsAlign(ck, gk).some((row) => row.some(Boolean));
+      if (disjoint) {
+        const words = canonical.trim().split(/\s+/);
+        const missing =
+          words.slice(0, 6).map((w) => `"${w}"`).join(", ") +
+          (words.length > 6 ? " …" : "");
+        return {
+          tier: "rejected",
+          note: null,
+          rejection: {
+            reason: `"${given.trim()}" shares no word with the answer this item asks for — the missing words are ${missing}.`,
+            correction: { entries: [], tables: [] },
+          },
+        };
+      }
+    }
     // OWNER BUG 2026-12-20 (bug-11): the entirely-right verdict must echo the
     // STUDENT's own form as correct (the screen does that) and carry the
     // canonical glossed string only as a second note — displaying the
