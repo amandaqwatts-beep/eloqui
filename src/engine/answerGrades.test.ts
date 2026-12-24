@@ -1667,6 +1667,96 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   ok("bug-12: vocab-card asides keep flowing", vocabAsidesFlow);
 }
 
+// ── BUG 2026-12-23 ("shrug" accepted) ─────────────────────────────────────
+// A typed answer sharing ZERO tokens with the canonical is disjoint junk,
+// not an unexplained near-miss: on Latin answers it must land REJECTED with
+// a generic reason naming the missing words. English meaning items keep the
+// 12-13 entirely-right verdict for their 1-token synonym near-misses.
+{
+  const seaItem: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into Latin: the seacoast does not praise.",
+    answer: "ōra nōn laudat",
+    acceptableAnswers: ["ōra nōn laudat"],
+    vocabLatin: "ōra",
+  };
+  const j1 = check({ exercise: seaItem, given: "shrug", kind: "typed" });
+  ok(
+    "shrug on an E→L sentence item is REJECTED, never correct",
+    j1.tier === "rejected" && j1.correct === false,
+    [j1.tier, j1.correct],
+  );
+  ok(
+    "the disjoint-junk rejection states a generic reason naming the missing words",
+    (j1.reason ?? "").includes("shares no word") &&
+      (j1.reason ?? "").includes("ōra") &&
+      (j1.reason ?? "").includes("laudat"),
+    j1.reason,
+  );
+  ok(
+    "the disjoint-junk rejection shows the canonical as most-correct",
+    j1.mostCorrect === "ōra nōn laudat",
+    j1.mostCorrect,
+  );
+  const j2 = check({ exercise: seaItem, given: "banana", kind: "typed" });
+  ok(
+    "banana on an E→L sentence item is rejected too",
+    j2.tier === "rejected" && j2.correct === false,
+    [j2.tier, j2.correct],
+  );
+  const j3 = check({ exercise: seaItem, given: "banana banana split", kind: "typed" });
+  ok(
+    "multi-token junk on an E→L sentence item is rejected",
+    j3.tier === "rejected" && j3.correct === false,
+    [j3.tier, j3.correct],
+  );
+  // Multi-token junk disjoint from a single-word Latin canonical.
+  const word: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give the Latin word for "island": ___',
+    answer: "īnsula",
+    vocabLatin: "īnsula",
+  };
+  const j4 = check({ exercise: word, given: "banana banana", kind: "typed" });
+  ok(
+    "multi-token junk on a single-word Latin answer is rejected",
+    j4.tier === "rejected" && j4.correct === false,
+    [j4.tier, j4.correct],
+  );
+  // The canonical itself and the macron-less form still pass untouched.
+  const j5 = check({ exercise: seaItem, given: "ōra nōn laudat", kind: "typed" });
+  ok("the exact canonical still grades perfect", j5.tier === "perfect", j5.tier);
+  const j6 = check({ exercise: seaItem, given: "ora non laudat", kind: "typed" });
+  ok(
+    "the macron-less canonical still passes (macron-tolerance tier)",
+    j6.correct === true && (j6.tier === "accepted" || j6.tier === "perfect"),
+    j6.tier,
+  );
+  // The surviving entirely-right shape on Latin answers: a SINGLE-token
+  // answer against a SINGLE-token canonical, disjoint, uncaptured — the
+  // 12-13 no-unexplained-rejection floor is untouched there.
+  const j7 = check({ exercise: word, given: "banana", kind: "typed" });
+  ok(
+    "a 1-token disjoint Latin answer keeps the entirely-right verdict (extension 1)",
+    j7.tier === "perfect" && j7.correct === true,
+    [j7.tier, j7.correct],
+  );
+  // English meaning items are untouched: "ground" for "earth, land" stays
+  // the entirely-right verdict (the ratified synonym near-miss).
+  const comma: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: 'Give one English meaning of "terra": ___',
+    answer: "earth, land",
+    vocabLatin: "terra",
+  };
+  const j8 = check({ exercise: comma, given: "ground", kind: "typed" });
+  ok(
+    "English meaning near-misses keep the entirely-right verdict",
+    j8.tier === "perfect" && j8.correct === true,
+    [j8.tier, j8.correct],
+  );
+}
+
 // ── Summary ───────────────────────────────────────────────────────────────
 console.log(`answerGrades.test: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
