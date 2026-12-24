@@ -158,6 +158,34 @@ function classifyNoun(item: VocabularyItem): string | null {
   return t;
 }
 
+/** OWNER BUGS 2026-12-23 (root cause 1): some captured dictionary forms ARE
+ *  plurals — pluralia tantum or plural-form entries — and the frames declared
+ *  only the VERB's number, so a plural nominative filled a singular-verb
+ *  subject slot ("grātiae litterae est", "grātiae audīvit", "cōpiae erat",
+ *  English "the troops was"). Subject/predicate slots are now constrained to
+ *  the verb's number (see tryFillFrame), and this classifier decides a noun
+ *  entry's number. The entry metadata and the unambiguous dictionary forms
+ *  decide; the registry holds the one form the rules cannot settle (3rd-decl
+ *  -ēs is ambiguous: caedēs/mīles singular vs mīlitēs plural):
+ *    - gender/type carries "pl." / "(pl. only)"  → arma, auxilia, impedimenta
+ *    - 1st decl. + -ae dictionary form           → grātiae, cōpiae, litterae
+ *    - 2nd decl. neuter + -a dictionary form     → arma, auxilia
+ *  NEVER the gloss (eques "horseman (pl., cavalry)" is SINGULAR — its
+ *  parenthetical is a secondary sense) and NEVER 4th-decl -us (portus,
+ *  exercitus, mōtus — the SINGULAR nominative). */
+const PLURAL_FORM_NOUN_LEMMAS = new Set(["milites"]); // keys = normalizeAnswer-stripped lemmas
+
+export function classifyNounNumber(item: VocabularyItem): "sg" | "pl" {
+  const decl = classifyNoun(item);
+  if (!decl) return "sg";
+  if (/\bpl\./i.test(item.gender ?? "") || /pl\.\s*only/i.test(decl)) return "pl";
+  const norm = stripMacrons(item.latin).toLowerCase();
+  if (decl.startsWith("1st") && /ae$/.test(norm)) return "pl";
+  if (decl.startsWith("2nd") && /\bn\./i.test(item.gender ?? "") && /a$/.test(norm)) return "pl";
+  if (PLURAL_FORM_NOUN_LEMMAS.has(normalizeAnswer(item.latin))) return "pl";
+  return "sg";
+}
+
 /** A whitelisted adverb with a clean gloss. */
 function classifyAdverb(item: VocabularyItem): string | null {
   if (!isSingleWord(item.latin)) return null;
@@ -294,6 +322,18 @@ function fillersForSlot(slotDef: FrameSlot, bound: LessonBound, transitiveOnly: 
   }
 }
 
+/** The frame's finite-verb number: the verb slot's declared number, else the
+ *  template's hard-coded copula (the pred-nom frames bake in "est" = sg, the
+ *  et-sunt frames "sunt" = pl). Undefined when the frame names no finite verb. */
+function frameVerbNumber(frame: SentenceFrame): "sg" | "pl" | undefined {
+  const verbSlot = frame.slots.find((s) => s.kind === "verb");
+  if (verbSlot?.number) return verbSlot.number;
+  const norm = stripMacrons(frame.latinTemplate).toLowerCase();
+  if (/\b(sunt|erant|sint|erunt|essent|fuerunt|fuerant|fuissent)\b/.test(norm)) return "pl";
+  if (/\b(est|erat|sit|erit|fuit|esset|fuerit|fuerat|fuerisset)\b/.test(norm)) return "sg";
+  return undefined;
+}
+
 function slotGloss(slotDef: FrameSlot, item: VocabularyItem): string {
   if (slotDef.kind === "verb") {
     const v = classifyVerb(item);
@@ -328,6 +368,11 @@ function slotGloss(slotDef: FrameSlot, item: VocabularyItem): string {
  *    - predicate-nominative slots fit the SUBJECT's fine kind (the
  *      subject-class restriction);
  *    - a book verb whose object list is empty never takes a direct object.
+ *  OWNER BUGS 2026-12-23 (root cause 1): the verb's number also constrains the
+ *  slots it agrees with — single subjects and predicate-nominatives match the
+ *  frame's finite-verb number (classifyNounNumber decides a noun entry's
+ *  number), so plural-form dictionary entries (grātiae, cōpiae, litterae,
+ *  arma, auxilia, impedimenta, mīlitēs) never fill a singular-verb slot.
  *  UNCATALOGUED words (not in the tables) are unconstrained — today's
  *  behaviour. A semantically emptied pool re-rolls the whole fill (≤12
  *  tries, the HTML's retry loop); a genuinely empty base pool still returns
@@ -370,6 +415,27 @@ function tryFillFrame(
   const transitiveOnly = frame.slots.some(
     (s) => s.kind === "noun" && s.case === "accusative",
   );
+  // OWNER BUGS 2026-12-23 (root cause 1): the frame's finite verb declares its
+  // number — the verb slot's own, or the template's hard-coded copula (the
+  // pred-nom frames bake in "est", the et-sunt frames "sunt"). Every noun slot
+  // the verb AGREES with now matches that number: a single subject and a
+  // predicate-nominative take singular-form nouns for a sg verb (and plural
+  // nouns for a pl verb, for frames to come). Direct objects stay free — a
+  // plural object with a singular verb is correct Latin ("arma videt").
+  // Conjoined subjects (subject1 et subject2) are each SINGULAR — the "et"
+  // makes the compound subject plural — so a plural-form entry never fills a
+  // conjoined slot either, and a conjoined frame with a singular finite verb
+  // is unfillable as authored (dropped, never emitted).
+  const verbNumber = frameVerbNumber(frame);
+  const conjoinedSubjects =
+    frame.slots.filter((s) => /^subject/.test(s.role)).length > 1;
+  if (conjoinedSubjects && verbNumber === "sg") return null;
+  const requiredNumberFor = (slotDef: FrameSlot): "sg" | "pl" | undefined => {
+    if (slotDef.kind !== "noun") return undefined;
+    if (/^subject/.test(slotDef.role)) return conjoinedSubjects ? "sg" : verbNumber;
+    if (slotDef.role === "predicate") return verbNumber;
+    return undefined;
+  };
   // The verb first: its SEM_V frame constrains the noun slots after it.
   const orderedSlots = verbSlot
     ? [verbSlot, ...frame.slots.filter((s) => s !== verbSlot)]
@@ -401,9 +467,13 @@ function tryFillFrame(
         if (subjItem) allowed = nounKindsFor(subjItem.latin) ?? [];
       }
     }
+    const requiredNumber = requiredNumberFor(slotDef);
     const pool = base.filter((w) => {
       if (usedLemmas.has(normalizeAnswer(w.latin))) return false;
-      if (slotDef.kind === "noun" && !fitsKind(nounKindsFor(w.latin), allowed)) return false;
+      if (slotDef.kind === "noun") {
+        if (!fitsKind(nounKindsFor(w.latin), allowed)) return false;
+        if (requiredNumber && classifyNounNumber(w) !== requiredNumber) return false;
+      }
       if (narrowObj && verbItem && !narrowObjAllows(verbItem.latin, w.latin)) return false;
       return true;
     });
