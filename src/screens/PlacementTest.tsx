@@ -8,8 +8,15 @@ interface Props {
   engine: PlacementSearchEngine;
   /** Unit wording (Latin units) vs Level wording (English levels). */
   unitBased?: boolean;
+  /** Wording for the searched granularity — "Unit" (Latin 1), "Level"
+   *  (English), "Lesson" (Book 2's spine sections). Overrides unitBased. */
+  unitNoun?: string;
   introBlurb?: string;
   resultBlurb?: string;
+  /** Exit the whole flow (route dismisses + resets) — replaces engine.quit
+   *  on every Back/Quit affordance when provided, so the menu is one press
+   *  away (Book 2's placement, uniform-menu step 2). */
+  onExit?: () => void;
   /** Bugfix batch 3 (FIX-B): 🪲 in the frame chrome — every WindowFrame this
    *  screen renders carries it; the route renders the one dialog. */
   onReportBug?: () => void;
@@ -29,19 +36,22 @@ const noun = (unitBased: boolean) => (unitBased ? "Unit" : "Level");
 export default function PlacementTest({
   engine,
   unitBased = false,
+  unitNoun,
   introBlurb,
   resultBlurb,
+  onExit,
   onReportBug,
 }: Props) {
-  const N = noun(unitBased);
+  const N = unitNoun ?? noun(unitBased);
+  const back = onExit ?? engine.quit;
   const blurb =
     introBlurb ??
-    `A few well-chosen questions — about ${engine.maxQuestions - 1} for ${engine.totalUnits} ${unitBased ? "units" : "levels"} — find your key point to review. Each question sits in the middle of what you haven't been asked yet, so answer honestly; hard questions are expected.`;
+    `A few well-chosen questions — about ${engine.maxQuestions - 1} for ${engine.totalUnits} ${N.toLowerCase()}s — find your key point to review. Each question sits in the middle of what you haven't been asked yet, so answer honestly; hard questions are expected.`;
 
   // ── Idle: intro ────────────────────────────────────────────────────────
   if (engine.phase === "idle")
     return (
-      <WindowFrame title="Placement" onBack={engine.quit} onReportBug={onReportBug}>
+      <WindowFrame title="Placement" onBack={back} onReportBug={onReportBug}>
         <main className="flex flex-1 items-center px-4 py-8 sm:py-12">
           <div className="mx-auto w-full max-w-xl rounded-3xl border border-burgundy-200 bg-white p-7 text-center shadow-lg sm:p-10">
             <div className="text-5xl">📋</div>
@@ -66,17 +76,15 @@ export default function PlacementTest({
     const unit = Math.min(engine.resultUnit ?? 1, engine.totalUnits);
     const startLessonMapped = engine.allMastered ? null : unit;
     return (
-      <WindowFrame title="Placement" onBack={engine.quit} onReportBug={onReportBug}>
+      <WindowFrame title="Placement" onBack={back} onReportBug={onReportBug}>
         <main className="flex-1 px-4 py-8 sm:py-12">
           <div className="mx-auto w-full max-w-xl rounded-3xl border border-burgundy-200 bg-white p-6 shadow-lg sm:p-10">
             <div className="text-center">
               <div className="text-5xl">{engine.allMastered ? "🎉" : "🔑"}</div>
               <h1 className="mt-3 text-2xl font-black text-burgundy-900 sm:text-3xl">
                 {engine.allMastered
-                  ? `You've mastered all ${engine.totalUnits} ${unitBased ? "units" : "levels"}!`
-                  : unitBased
-                    ? `KEY POINT TO REVIEW — start your review at Unit ${unit}`
-                    : `KEY POINT TO REVIEW — start your review at Level ${unit}`}
+                  ? `You've mastered all ${engine.totalUnits} ${N.toLowerCase()}s!`
+                  : `KEY POINT TO REVIEW — start your review at ${N} ${unit}`}
               </h1>
               <p className="mt-2 text-gray-600">
                 {resultBlurb ??
@@ -111,7 +119,7 @@ export default function PlacementTest({
                   onClick={() => engine.chooseStart(startLessonMapped ?? unit)}
                   className="w-full rounded-xl bg-burgundy-700 py-3.5 font-bold text-white shadow hover:bg-burgundy-800"
                 >
-                  {unitBased ? `Start from Unit ${unit}` : `Start from Level ${unit}`}
+                  {`Start from ${N} ${unit}`}
                 </button>
               )}
               <button
@@ -138,14 +146,14 @@ export default function PlacementTest({
   if (!q) return null;
   const isConfirm = engine.phase === "confirm";
   return (
-    <WindowFrame title="Placement" onBack={engine.quit} onReportBug={onReportBug}>
+    <WindowFrame title="Placement" onBack={back} onReportBug={onReportBug}>
       <main className="flex-1 px-4 py-6 sm:py-10">
         <div className="mx-auto w-full max-w-2xl">
           <div className="mb-6 flex items-center justify-between text-sm font-semibold text-burgundy-700">
             <span>
               Question {engine.questionNumber} of at most {engine.maxQuestions}
             </span>
-            <button onClick={engine.quit} className="text-gray-400 hover:text-burgundy-600">
+            <button onClick={back} className="text-gray-400 hover:text-burgundy-600">
               Quit
             </button>
           </div>

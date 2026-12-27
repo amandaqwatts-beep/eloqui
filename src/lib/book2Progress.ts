@@ -13,6 +13,7 @@
  */
 
 import type { Latin2PathId } from "~/data/latin2";
+import { LATIN2_EXERCISES_SPINE } from "~/data/latin2";
 
 /** localStorage key — namespaced like the other Eloqui storage keys. */
 export const BOOK2_PROGRESS_KEY = "eloqui:latin2:progress";
@@ -150,6 +151,45 @@ export function saveBook2LastSection(
       store.setItem(BOOK2_PROGRESS_KEY, JSON.stringify(next));
     } catch {
       /* storage unavailable — the resume pointer stays in-session */
+    }
+  }
+  return next;
+}
+
+/**
+ * Latin 2 placement seeding (placement scope 12-27, step 2). The student is
+ * placed INTO a spine section: every spine section BEFORE it is marked
+ * completed (the placed-out material counts as done) and the resume seam
+ * points at the placed-into section — which is NEVER marked, the student
+ * starts there fresh. The spine order is the book's own
+ * (LATIN2_EXERCISES_SPINE.sectionIds — Part IV Review Lessons 1–16); an id
+ * that is not a spine section is a no-op (never fabricate progress). Pure +
+ * injectable like the other writers; idempotent load-modify-save.
+ */
+export function seedBook2PlacementProgress(
+  placedSectionId: string,
+  storage?: StorageLike,
+): Latin2PathProgress {
+  const spine = LATIN2_EXERCISES_SPINE.sectionIds;
+  const at = spine.indexOf(placedSectionId);
+  if (at < 0) return loadBook2Progress(storage ?? undefined);
+  const store = storage ?? defaultStorage();
+  const prev = loadBook2Progress(store ?? undefined);
+  const completedSectionIds = [...prev.completedSectionIds];
+  for (const id of spine.slice(0, at)) {
+    if (!completedSectionIds.includes(id)) completedSectionIds.push(id);
+  }
+  const next: Latin2PathProgress = {
+    ...prev,
+    completedSectionIds,
+    lastSectionId: placedSectionId,
+    updatedAt: new Date().toISOString(),
+  };
+  if (store) {
+    try {
+      store.setItem(BOOK2_PROGRESS_KEY, JSON.stringify(next));
+    } catch {
+      /* storage unavailable — the seeding stays in-session */
     }
   }
   return next;
