@@ -32,6 +32,7 @@
  */
 
 import { filterToAlphabet, latinTextToKokoroIpa, KOKORO_PHONEME_ALPHABET } from "~/engine/neuralPhonemes";
+import { plannedVoicelessOnset, trimSpuriousVoicedOnset } from "~/engine/neuralOnset";
 import type { LatinMode } from "~/engine/ipaConverter";
 
 /** Pinned vendor versions (kokoro-js official browser usage: jsdelivr +esm). */
@@ -188,7 +189,17 @@ export async function renderNeuralLatin(text: string, mode: LatinMode, rate?: nu
     const { input_ids } = voice.tokenize(filtered);
     const speed = clampSpeed(rate);
     const raw = await voice.idsToAudio(input_ids, speed);
-    return toNeuralAudio(raw);
+    const audio = toNeuralAudio(raw);
+    // ONSET GUARD (owner bug 2026-12-24, sleep-audio "r-earth, rgate, rMaria"):
+    // the model sometimes renders a word-initial VOICELESS stop with a spurious
+    // voiced lead (~100–200 ms before the burst — heard as an extra syllable).
+    // OUR plan says the first sound is voiceless; anything voiced before the
+    // first burst is not part of the word and is trimmed (see neuralOnset.ts).
+    const guarded = trimSpuriousVoicedOnset(audio.samples, audio.sampleRate, plannedVoicelessOnset(text, mode));
+    if (guarded.trimmedMs > 0) {
+      return { ...audio, samples: guarded.samples, durationSec: guarded.samples.length / audio.sampleRate };
+    }
+    return audio;
   });
 }
 
