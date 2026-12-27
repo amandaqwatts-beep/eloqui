@@ -27,6 +27,11 @@ import { emptyPhaseState } from "~/engine/fourPhase";
 
 export const STORAGE_KEYS = {
   PLACEMENT_RESULT: "verbum-placement-result",
+  // Book 2's own placement result (Latin 2 placement, scope 12-27 step 2).
+  // Owned by Book2Shell (written through the placement search's resultKey
+  // override — never language-suffixed); listed here so clearAllData wipes it
+  // with the rest of the Latin learning data.
+  PLACEMENT_RESULT_LATIN2: "verbum-placement-result-latin2",
   PRON_MODE: "verbum-pronunciation-mode",
   SETTINGS: "verbum-settings",
   ACCURACY: "verbum-accuracy",

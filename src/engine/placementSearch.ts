@@ -153,6 +153,12 @@ export function usePlacementSearch(
   /** QA-8 fix: fired after chooseStart persists a student-chosen start — the
    *  route dismisses to the menu + refreshes the unlock frontier there. */
   onApply?: (unit: number) => void,
+  /** Track-scoped result key (Book 2's own placement, scope 12-27 step 2):
+   *  when set, results persist VERBATIM to this key — never language-suffixed
+   *  — so Book 1's verbum-placement-result-latin is never clobbered, and the
+   *  Book-1 lesson seeding is skipped (the caller seeds its own progress seam
+   *  through onApply). */
+  resultKey?: string,
 ): PlacementSearchEngine {
   const probes: PlacementProbe[] = probeQuestions.map((question, i) => ({ unit: i + 1, question }));
   const totalUnits = probes.length;
@@ -166,14 +172,14 @@ export function usePlacementSearch(
       const unit = Math.min(r, s.units);
       const passed = passedByUnit(s);
       const mapped = mapStartLevel ? mapStartLevel(unit) : unit;
-      saveJSON(STORAGE_KEYS.PLACEMENT_RESULT, {
+      saveJSON(resultKey ?? STORAGE_KEYS.PLACEMENT_RESULT, {
         passed,
         startLevel: mapped,
         completedAt: new Date().toISOString(),
-      }, language);
-      if (placedLessons) persistPlacementProgressSeeding(placedLessons, mapped, language);
+      }, resultKey ? undefined : language);
+      if (!resultKey && placedLessons) persistPlacementProgressSeeding(placedLessons, mapped, language);
     },
-    [language, mapStartLevel, placedLessons],
+    [language, mapStartLevel, placedLessons, resultKey],
   );
 
   const start = useCallback(() => {
@@ -220,19 +226,19 @@ export function usePlacementSearch(
     (unit: number) => {
       const clamped = Math.max(1, Math.min(totalUnits, unit));
       const mapped = mapStartLevel ? mapStartLevel(clamped) : clamped;
-      saveJSON(STORAGE_KEYS.PLACEMENT_RESULT, {
+      saveJSON(resultKey ?? STORAGE_KEYS.PLACEMENT_RESULT, {
         // QA-8(b) fix: store the search's actual per-unit pass set, not [] —
         // the stored payload must round-trip what the result screen displays.
         passed: state ? passedByUnit(state) : [],
         startLevel: mapped,
         completedAt: new Date().toISOString(),
-      }, language);
-      if (placedLessons) persistPlacementProgressSeeding(placedLessons, mapped, language);
+      }, resultKey ? undefined : language);
+      if (!resultKey && placedLessons) persistPlacementProgressSeeding(placedLessons, mapped, language);
       // QA-8(a) fix: applying the result dismisses — the route (onApply)
       // returns to the menu with the new unlock frontier applied.
       onApply?.(unit);
     },
-    [language, mapStartLevel, placedLessons, totalUnits, state, onApply],
+    [language, mapStartLevel, placedLessons, totalUnits, state, onApply, resultKey],
   );
 
   const retake = useCallback(() => {

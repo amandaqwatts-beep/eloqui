@@ -53,10 +53,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LanguageShelf } from "~/data/shelves";
-import { LATIN2_PATHS } from "~/data/latin2";
+import { LATIN2_EXERCISES_SPINE, LATIN2_PATHS } from "~/data/latin2";
+import {
+  LATIN2_PLACEMENT_RESULT_KEY,
+  latin2PlacementProbes,
+} from "~/data/latin2PlacementTest";
 import { LATIN2_SECTION_STORIES, type Latin2Story } from "~/data/latin2Stories";
 import { GRAMMAR_INDEX } from "~/data/grammarIndex";
 import { useSettings } from "~/engine/settings";
+import { usePlacementSearch } from "~/engine/placementSearch";
 import type { BugContext, FourPhaseRun } from "~/engine/types";
 import {
   applyPhaseAttempt,
@@ -70,6 +75,7 @@ import {
   saveBook2LastSection,
   saveBook2PathChoice,
   saveBook2SectionCompletion,
+  seedBook2PlacementProgress,
   type Latin2PathProgress,
 } from "~/lib/book2Progress";
 import {
@@ -86,6 +92,7 @@ import {
   type BookStructureModel,
 } from "~/lib/bookStructureModel";
 import LessonMenu from "~/screens/LessonMenu";
+import PlacementTest from "~/screens/PlacementTest";
 import StoryReader from "~/screens/StoryReader";
 import BugReportDialog from "~/components/BugReportDialog";
 import GrammarDrawer from "~/components/GrammarDrawer";
@@ -145,6 +152,41 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
 
   // Shared student settings — pronunciation mode (sessions) + devMode badge.
   const settingsEngine = useSettings("latin");
+
+  // ── Placement (scope 12-27 step 2) ──────────────────────────────────────
+  // Book 2's OWN placement over the 16 captured spine sections — NOT Latin 1's
+  // test extended: its result persists to the Book-2-only key
+  // (verbum-placement-result-latin2), so Book 1's result is never clobbered,
+  // and the seeding is Book 2's (prior spine sections completed in
+  // book2Progress). The engine's boundary unit = the spine section the student
+  // is placed INTO (unit i = spine section i, book order).
+  const [placementOpen, setPlacementOpen] = useState(false);
+  const [placementNotice, setPlacementNotice] = useState<string | null>(null);
+  const applyPlacement = useCallback((unit: number) => {
+    const spine = LATIN2_EXERCISES_SPINE.sectionIds;
+    const placedSection =
+      spine[Math.min(Math.max(unit, 1), spine.length) - 1] ?? spine[0];
+    setProgress(seedBook2PlacementProgress(placedSection));
+    const n = latin2SectionLessonNumber(placedSection);
+    setPlacementNotice(
+      n !== null
+        ? `Placement applied — the course now opens at Lesson ${n}.`
+        : "Placement applied.",
+    );
+    setPlacementOpen(false);
+  }, []);
+  const placement = usePlacementSearch(
+    latin2PlacementProbes,
+    "latin",
+    undefined,
+    undefined,
+    applyPlacement,
+    LATIN2_PLACEMENT_RESULT_KEY,
+  );
+  const closePlacement = useCallback(() => {
+    placement.quit();
+    setPlacementOpen(false);
+  }, [placement.quit]);
 
   // The open section (null = the book page). The shell owns the session
   // state and the recording; the session screens are presentational.
@@ -515,6 +557,31 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
     setSession(null);
   }
 
+  // ── The placement flow replaces the book page while it is open ──────────
+  // The engine's own Back/Quit (through onExit) returns to the menu; the
+  // result's Apply (chooseStart → applyPlacement) seeds book2Progress and
+  // dismisses with the notice banner.
+  if (placementOpen) {
+    return (
+      <>
+        <PlacementTest
+          engine={placement}
+          unitBased
+          unitNoun="Lesson"
+          onExit={closePlacement}
+          onReportBug={() => openBugReport({ screen: "book2-placement" })}
+        />
+        {bugContext && (
+          <BugReportDialog
+            context={bugContext}
+            language={"latin"}
+            onBack={() => setBugContext(null)}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       <LessonMenu
@@ -527,6 +594,7 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
           if (sectionId) openSection(sectionId);
         }}
         onReportBug={() => openBugReport({ screen: "book2-menu" })}
+        onOpenPlacement={() => setPlacementOpen(true)}
         devMode={settingsEngine.settings.devMode}
         title={book?.title ?? "Henle Second Year Latin"}
         description={MENU_DESCRIPTION}
@@ -537,6 +605,21 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
         structureModel={model}
         languageId="latin"
         menuCards={pathCards}
+        noticeBanner={
+          placementNotice ? (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-green-300 bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
+              <span>✅ {placementNotice}</span>
+              <button
+                type="button"
+                onClick={() => setPlacementNotice(null)}
+                aria-label="Dismiss"
+                className="text-lg leading-none text-green-700 hover:text-green-900"
+              >
+                ×
+              </button>
+            </div>
+          ) : null
+        }
         resumeLesson={resumeTitle ? { title: resumeTitle } : null}
         onResumeLesson={
           resumeTitle && lastSectionId
