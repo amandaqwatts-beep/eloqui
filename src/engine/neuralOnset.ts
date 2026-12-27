@@ -45,7 +45,7 @@ const VOICELESS_ONSET_TOKENS: ReadonlySet<string> = new Set([
 export function plannedVoicelessOnset(text: string, mode: LatinMode): boolean {
   const plans = planLatinText(text, mode);
   for (const plan of plans) {
-    const first = plan.syllables[0]?.phonemes[0];
+    const first = plan?.syllables[0]?.phonemes[0];
     if (first) return VOICELESS_ONSET_TOKENS.has(first);
   }
   return false;
