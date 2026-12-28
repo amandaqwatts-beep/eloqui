@@ -209,6 +209,20 @@ function LatinLessons() {
   // progress, language, UTC date) → byte-identical card.
   const progressAll = loadProgress(language.id);
   const completedLessonIds = progressAll.filter((p) => p.completed).map((p) => p.lessonId);
+  // AUDIO_SEAM (placement scope 2026-12-27, step 3 — Book-1 nit): the Listen
+  // pool opens on the student's frontier lesson — the first UNLOCKED lesson
+  // not yet completed (the placed-into lesson right after placement, moving
+  // forward as they complete; the last unlocked one when all unlocked are
+  // complete) — instead of always lesson 1.
+  const audioCompletedSet = new Set(completedLessonIds);
+  let audioDefaultLessonId = latinLessons[lesson.unlockedLessons - 1]?.id ?? 1;
+  for (let i = 0; i < lesson.unlockedLessons; i++) {
+    const l = latinLessons[i];
+    if (l && !audioCompletedSet.has(l.id)) {
+      audioDefaultLessonId = l.id;
+      break;
+    }
+  }
   // P2 — unit-review spines unlock ONLY via isUnitComplete(loadProgress)
   // (design edges #4/#12): placement-seeded frontiers and dev-mode unlock must
   // never open a review for an uncompleted unit.
@@ -838,6 +852,7 @@ function LatinLessons() {
             <AudioPlayerScreen
               lessons={latinLessons}
               unlockedLessons={lesson.unlockedLessons}
+              defaultLessonId={audioDefaultLessonId}
               onBack={() => setShowAudio(false)}
               onReportBug={() => openBugReport({ screen: "audio-player" })}
             />

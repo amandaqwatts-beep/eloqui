@@ -21,8 +21,10 @@
 
 import type { Latin2Part, Latin2Section } from "~/data/latin2";
 import {
+  LATIN2_EXERCISES_SPINE,
   LATIN2_SECTION_EXERCISES,
   LATIN2_SECTION_GRAMMAR_REFS,
+  LATIN2_SECTION_VOCAB,
   LATIN2_STRUCTURE,
 } from "~/data/latin2";
 import { LATIN2_SECTION_STORIES } from "~/data/latin2Stories";
@@ -116,6 +118,26 @@ export function latin2SectionGrammarTopics(
     if (topic) topics.push(topic);
   }
   return topics;
+}
+
+/**
+ * AUDIO_SEAM (placement scope 2026-12-27, step 3): the captured spine
+ * sections as vocab-bearing pseudo-Lessons for the Book-2 audio surfaces
+ * (Listen / Sleep Audio). buildLatin2SectionLesson carries exercises only —
+ * no vocabulary — so each pseudo-Lesson re-composes the base Lesson with its
+ * section's printed vocab (LATIN2_SECTION_VOCAB). Order is the spine's own
+ * (Part IV Review Lessons 1–16); a section whose base Lesson cannot compose
+ * is skipped rather than fabricated, and callers resolve the placed frontier
+ * BY SECTION ID (via latin2SectionLessonId) — never by array position.
+ */
+export function buildLatin2AudioLessons(): Lesson[] {
+  const out: Lesson[] = [];
+  for (const sectionId of LATIN2_EXERCISES_SPINE.sectionIds) {
+    const base = buildLatin2SectionLesson(sectionId);
+    if (!base) continue;
+    out.push({ ...base, vocabulary: LATIN2_SECTION_VOCAB[sectionId] ?? [] });
+  }
+  return out;
 }
 
 /**

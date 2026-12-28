@@ -157,6 +157,35 @@ export function saveBook2LastSection(
 }
 
 /**
+ * AUDIO_SEAM (placement scope 2026-12-27, step 3): the spine section whose
+ * vocabulary universe the Book-2 audio surfaces play — the "current-or-last"
+ * spine section. The FURTHEST spine position of:
+ *   • the last-opened section (the resume seam) when it IS a spine section —
+ *     the placed-into section right after placement, or the one the student
+ *     is in now (opening a section never marks it done);
+ *   • the furthest completed spine section (placement seeding + real runs).
+ * A story last-open does not move the frontier (stories are not spine
+ * sections — the Exercises spine runs simultaneous with the reading). A
+ * student with neither stands at the book's own beginning (spine[0] = Part IV
+ * Review Lesson 1). Pure; returns "" only for an empty spine (never today).
+ */
+export function latin2AudioFrontierSectionId(
+  progress: Latin2PathProgress,
+): string {
+  const spine = LATIN2_EXERCISES_SPINE.sectionIds;
+  if (spine.length === 0) return "";
+  const at = (id: string | null | undefined) => (id ? spine.indexOf(id) : -1);
+  let best = 0;
+  const lastAt = at(progress.lastSectionId);
+  if (lastAt > best) best = lastAt;
+  for (const id of progress.completedSectionIds) {
+    const i = at(id);
+    if (i > best) best = i;
+  }
+  return spine[best];
+}
+
+/**
  * Latin 2 placement seeding (placement scope 12-27, step 2). The student is
  * placed INTO a spine section: every spine section BEFORE it is marked
  * completed (the placed-out material counts as done) and the resume seam
