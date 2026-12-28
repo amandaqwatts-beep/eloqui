@@ -6,15 +6,31 @@ import WindowFrame from "~/components/WindowFrame";
 interface Props {
   lessons: Lesson[];
   unlockedLessons: number;
+  /** AUDIO_SEAM (placement scope 2026-12-27, step 3): the content kind the
+   *  screen opens on. Optional — default "current" (Book 1's historical
+   *  behavior). Book 2 opens on "vocab" so its default pool IS the scope's
+   *  latin2SpineVocabThrough(frontier): all unlocked = section + all prior. */
+  defaultKind?: string;
+  /** AUDIO_SEAM (same step): the lesson the "Current vocab" picker opens on —
+   *  the route passes the student's frontier lesson so a placed student hears
+   *  their own position first, not lesson 1. Optional; absent → lesson 1. */
+  defaultLessonId?: number;
   onBack: () => void;
   /** Beta bug-report affordance (PR #78 pattern): optional; the route renders
    *  the ONE BugReportDialog — this only captures the context (bug-4). */
   onReportBug?: () => void;
 }
 
-export default function AudioPlayerScreen({ lessons, unlockedLessons, onBack, onReportBug }: Props) {
-  const [lessonId, setLessonId] = useState(1);
-  const [kind, setKind] = useState("current");
+export default function AudioPlayerScreen({
+  lessons,
+  unlockedLessons,
+  defaultKind,
+  defaultLessonId,
+  onBack,
+  onReportBug,
+}: Props) {
+  const [lessonId, setLessonId] = useState(defaultLessonId ?? 1);
+  const [kind, setKind] = useState(defaultKind ?? "current");
   const [repeat, setRepeat] = useState(3);
   const [pause, setPause] = useState(800);
   const [rate, setRate] = useState(0.85);

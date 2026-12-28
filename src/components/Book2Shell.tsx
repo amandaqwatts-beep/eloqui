@@ -79,6 +79,7 @@ import {
   type Latin2PathProgress,
 } from "~/lib/book2Progress";
 import {
+  buildLatin2AudioLessons,
   buildLatin2SectionLesson,
   latin2CapturedSections,
   latin2SectionContext,
@@ -87,6 +88,7 @@ import {
   latin2SectionLessonNumber,
   resolveLatin2SectionId,
 } from "~/lib/latin2Sections";
+import { latin2AudioFrontierSectionId } from "~/lib/book2Progress";
 import {
   buildBook2StructureModel,
   type BookStructureModel,
@@ -94,9 +96,13 @@ import {
 import LessonMenu from "~/screens/LessonMenu";
 import PlacementTest from "~/screens/PlacementTest";
 import StoryReader from "~/screens/StoryReader";
+import AudioPlayerScreen from "~/screens/AudioPlayerScreen";
+import SleepAudioScreen from "~/screens/SleepAudioScreen";
 import BugReportDialog from "~/components/BugReportDialog";
 import GrammarDrawer from "~/components/GrammarDrawer";
+import WindowFrame from "~/components/WindowFrame";
 import Book2SectionSession from "~/components/Book2SectionSession";
+import { loadDiagnostics } from "~/engine/storage";
 
 interface Book2ShellProps {
   shelf: LanguageShelf;
@@ -377,6 +383,32 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
     [progress.completedSectionIds],
   );
 
+  // ── Audio follows the placed position (placement scope 12-27, step 3) ────
+  // Book 2 mounts the SAME Listen / Sleep Audio surfaces Book 1 mounts. The
+  // pool universe is the vocabulary THROUGH the student's current-or-last
+  // spine section (latin2SpineVocabThrough's shape: the placed-into section
+  // after placement, or the furthest reached) — never the whole book.
+  const [showAudio, setShowAudio] = useState(false);
+  const [showSleepAudio, setShowSleepAudio] = useState(false);
+  // Vocab-bearing pseudo-Lessons in spine order (buildLatin2AudioLessons).
+  const audioLessons = useMemo(buildLatin2AudioLessons, []);
+  const frontierSectionId = latin2AudioFrontierSectionId(progress);
+  const frontierIdx = audioLessons.findIndex(
+    (l) => sectionIdByLessonId.get(l.id) === frontierSectionId,
+  );
+  const audioFrontierIdx = frontierIdx >= 0 ? frontierIdx : 0;
+  const frontierLesson = audioLessons[audioFrontierIdx] ?? null;
+  // Sleep universe: spine sections BEFORE the frontier are met; the frontier
+  // section is the in-flight one — the same "completed ∪ current" rule
+  // buildSleepPlaylist applies (§3.1), equal to the through-frontier vocab.
+  const sleepCompletedIds = useMemo(
+    () => audioLessons.slice(0, audioFrontierIdx).map((l) => l.id),
+    [audioLessons, audioFrontierIdx],
+  );
+  // Book 2 shares the Latin diagnostics store with Book 1 (language
+  // "latin") — the same weak-spot weighting Book 1's playlist uses.
+  const book2Diagnostics = loadDiagnostics("latin");
+
   // ── Resume (QA-3 pattern) ────────────────────────────────────────────────
   // Stories resume too (story-reader brief §2): the last-opened section may
   // be a story, whose title lives on the capture (no composed Lesson).
@@ -595,6 +627,8 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
         }}
         onReportBug={() => openBugReport({ screen: "book2-menu" })}
         onOpenPlacement={() => setPlacementOpen(true)}
+        onOpenAudio={() => setShowAudio(true)}
+        onOpenSleep={() => setShowSleepAudio(true)}
         devMode={settingsEngine.settings.devMode}
         title={book?.title ?? "Henle Second Year Latin"}
         description={MENU_DESCRIPTION}
@@ -645,6 +679,40 @@ export default function Book2Shell({ shelf, deepLinkSection }: Book2ShellProps) 
           </div>
         }
       />
+      {/* AUDIO_SEAM (placement scope 12-27, step 3): the same overlay pattern
+          Book 1's menu branch uses — the audio windows mount over the book
+          page and unmount on back. Book 2's pool opens on the placed frontier:
+          "All unlocked vocab" with unlockedLessons = frontier position + 1 IS
+          latin2SpineVocabThrough(frontierSectionId) — the frontier section's
+          vocab plus everything before it, in spine order. */}
+      {showAudio && frontierLesson && (
+        <AudioPlayerScreen
+          lessons={audioLessons}
+          unlockedLessons={audioFrontierIdx + 1}
+          defaultKind="vocab"
+          defaultLessonId={frontierLesson.id}
+          onBack={() => setShowAudio(false)}
+          onReportBug={() => openBugReport({ screen: "book2-audio-player" })}
+        />
+      )}
+      {showSleepAudio && (
+        <WindowFrame
+          title="Sleep Audio"
+          onBack={() => setShowSleepAudio(false)}
+          variant="overlay"
+          onReportBug={() => openBugReport({ screen: "book2-sleep-audio" })}
+        >
+          <SleepAudioScreen
+            lessons={audioLessons}
+            completedLessonIds={sleepCompletedIds}
+            currentLessonId={frontierLesson?.id}
+            events={book2Diagnostics}
+            pronMode={settingsEngine.settings.pronMode}
+            language="latin"
+            onBack={() => setShowSleepAudio(false)}
+          />
+        </WindowFrame>
+      )}
       {bugContext && (
         <BugReportDialog
           context={bugContext}
