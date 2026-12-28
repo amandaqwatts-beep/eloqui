@@ -183,6 +183,9 @@ export default function SleepAudioScreen({
   // (the LEAD's size decision).
   const [exportRate, setExportRate] = useState<number>(LISTEN_EXPORT_QUALITIES[0].sampleRate);
   const [exporting, setExporting] = useState(false);
+  // Owner 12-28 ("Yes English download"): the export loads the English neural
+  // voice on demand — the busy state shows that phase and per-item progress.
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [sessionKey, setSessionKey] = useState(0); // bump = start
   const [loopState, setLoopState] = useState<AudioLoopState>({
     playing: false,
@@ -367,19 +370,36 @@ export default function SleepAudioScreen({
     });
     return LISTEN_EXPORT_QUALITIES.map((q) => ({ ...q, bytes: wavBytesForDuration(durationSec, q.sampleRate) }));
   }, [queue, prefs.pauseMs, pronMode]);
-  const englishExportsSilent =
+  // Owner 12-28: English glosses ARE exported — the export loads the neural
+  // English voice on demand (first time downloads ~92 MB, then cached). The
+  // note tells the owner about that first-use download; if the load fails,
+  // English still falls back to a short silence (Latin always exports).
+  const englishNeedsVoiceLoad =
     prefs.includeEnglish && !isNeuralVoiceReady() && queue.items.some((i) => i.language === "english");
   const handleExport = useCallback(async () => {
     if (exporting || queue.items.length === 0) return;
     setExporting(true);
+    setExportStatus("⏳ Preparing…");
     try {
       await exportListenQueueWav(
         queue.items,
-        { pauseMs: prefs.pauseMs, rate: SPEECH_SLEEP_RATE, pronMode, sampleRate: exportRate },
+        {
+          pauseMs: prefs.pauseMs,
+          rate: SPEECH_SLEEP_RATE,
+          pronMode,
+          sampleRate: exportRate,
+          onProgress: (p) =>
+            setExportStatus(
+              p.phase === "loading-voice"
+                ? "⏳ Loading the English voice…"
+                : `⏳ Rendering… ${p.done}/${p.total}`,
+            ),
+        },
         "eloqui-sleep-audio.wav",
       );
     } finally {
       setExporting(false);
+      setExportStatus(null);
     }
   }, [exporting, queue, prefs.pauseMs, pronMode, exportRate]);
 
@@ -616,10 +636,10 @@ export default function SleepAudioScreen({
                   </button>
                 ))}
               </div>
-              {englishExportsSilent && (
+              {englishNeedsVoiceLoad && (
                 <p className="mt-2 text-xs text-gray-600">
-                  English glosses need the neural voice loaded to be exported — until then they export as a short
-                  silence. Latin words always export.
+                  English glosses are voiced with the neural English voice — the first export loads it (~92 MB,
+                  one-time). If it can't load, English exports as a short silence. Latin words always export.
                 </p>
               )}
               <button
@@ -627,7 +647,7 @@ export default function SleepAudioScreen({
                 disabled={exporting}
                 className="mt-2 w-full rounded-lg border-2 border-burgundy-300 px-4 py-2 text-sm font-black text-burgundy-900 transition hover:bg-burgundy-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {exporting ? "⏳ Rendering…" : "⬇ Export .wav"}
+                {exporting ? (exportStatus ?? "⏳ Rendering…") : "⬇ Export .wav"}
               </button>
             </div>
           )}

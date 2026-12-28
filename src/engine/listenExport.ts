@@ -14,10 +14,14 @@
  * (the LEAD's default — ≈2.6 MB/min) or 44.1 kHz mono (≈5.3 MB/min), each
  * shown with its file-size estimate before export.
  *
- * v1 scope note (same scope doc): English items have no offline render until
- * the neural model is loaded — the Web-Speech ladder cannot produce samples.
- * An unrenderable English item exports as a short placeholder silence so the
- * queue's rhythm (alternation, pauses) is preserved; Latin always exports.
+ * English glosses ARE voiced (owner 12-28: "Yes English download"): when the
+ * queue holds English items and the neural model is not yet loaded, the export
+ * first loads it ON DEMAND (the same lazy load playback uses — ~92 MB,
+ * one-time, cached) and reports the phase through `onProgress` so the screens'
+ * existing busy state can show it. Latin keeps the current renderer path
+ * (neural when loaded, the in-house formant synth otherwise). Only when the
+ * load fails or the platform cannot load the model does an English item export
+ * as a short placeholder silence, preserving the queue's rhythm.
  *
  * Pure core (resample/silence/assemble/estimate) is Bun-testable; the browser
  * half is `exportListenQueueWav` (download) — a server no-op.
@@ -27,7 +31,12 @@ import type { AudioLoopItem } from "~/engine/audioPlayer";
 import type { LatinMode } from "~/engine/ipaConverter";
 import { synthesizeLatin } from "~/engine/speechSynth";
 import { downloadWav } from "~/engine/wavEncoder";
-import { isNeuralVoiceReady, renderNeuralEnglish, renderNeuralLatin } from "~/engine/neuralVoice";
+import {
+  ensureNeuralVoiceLoaded,
+  isNeuralVoiceReady,
+  renderNeuralEnglish,
+  renderNeuralLatin,
+} from "~/engine/neuralVoice";
 
 // ── Quality options (owner: configurable, with size estimates) ──────
 
@@ -55,14 +64,26 @@ export interface ListenExportCadence {
   pronMode?: LatinMode;
 }
 
+/**
+ * Export progress, surfaced through the screens' existing busy state:
+ * - "loading-voice" — the English neural model is loading on demand (first
+ *   export downloads ~92 MB; cached after).
+ * - "rendering" — per-item render progress across the whole flat queue.
+ */
+export type ListenExportProgress =
+  | { phase: "loading-voice" }
+  | { phase: "rendering"; done: number; total: number };
+
 export interface ListenWavOptions extends ListenExportCadence {
   /** Target file sample rate — one of LISTEN_EXPORT_QUALITIES' rates. */
   sampleRate: number;
   /**
-   * Silence standing in for an item with no offline render (English while the
-   * neural model is unloaded). Keeps the queue's rhythm audible. Default 700 ms.
+   * Silence standing in for an item with no render available (English when
+   * the on-demand neural load FAILED). Keeps the queue's rhythm. Default 700 ms.
    */
   unrenderableSilenceMs?: number;
+  /** Optional progress reporter for the screens' busy state. */
+  onProgress?: (progress: ListenExportProgress) => void;
 }
 
 // ── Pure DSP helpers ────────────────────────────────────────────────
@@ -196,12 +217,13 @@ interface RenderedAudio {
 }
 
 /**
- * ONE queue item → Float32 (or null when nothing offline can render it).
+ * ONE queue item → Float32 (or null when nothing available can render it).
  * Latin: the neural voice when loaded (the same render playback uses, onset
  * guard included), the in-house synth otherwise — the synth is pure compute
  * and always available, so a Latin item NEVER exports as silence.
- * English: only the neural voice renders offline (the Web-Speech ladder has
- * no sample access) — null while the model is unloaded.
+ * English: the neural English voice (native capability) — reached only after
+ * the on-demand load has had its chance (see renderListenQueueSamples), so
+ * null here means the load failed or the platform cannot load the model.
  */
 async function renderItemSamples(
   item: AudioLoopItem,
@@ -252,6 +274,13 @@ export interface ListenWavRenderResult {
  * alternation, language order included) into one Float32Array at the chosen
  * quality: per item render → resample → pause silence between items. Yields
  * to the event loop between items so a long export never freezes the UI.
+ *
+ * Owner 12-28 ("Yes English download"): a queue holding English items first
+ * loads the neural English voice on demand (the same lazy load playback uses,
+ * one-time ~92 MB) — `onProgress` reports the "loading-voice" phase while it
+ * runs; then "rendering" progress per item. If the load fails, English items
+ * fall back to the placeholder silence (rhythm preserved) and Latin is
+ * unaffected — the in-house synth always renders Latin.
  */
 export async function renderListenQueueSamples(
   items: AudioLoopItem[],
@@ -259,9 +288,18 @@ export async function renderListenQueueSamples(
 ): Promise<ListenWavRenderResult> {
   const pauseSamples = silenceSamples(Math.max(0, opts.pauseMs), opts.sampleRate).length;
   const placeholder = silenceSamples(opts.unrenderableSilenceMs ?? 700, opts.sampleRate);
+  // Owner 12-28: the export voices English glosses — load the model on demand
+  // BEFORE rendering so the neural English voice is ready for every English
+  // item. No English in the queue, voice already ready, or the platform
+  // cannot load (server/tests) → straight to rendering.
+  if (items.some((item) => item.language === "english") && !isNeuralVoiceReady()) {
+    opts.onProgress?.({ phase: "loading-voice" });
+    await ensureNeuralVoiceLoaded();
+  }
   const parts: Float32Array[] = [];
   let renderedItems = 0;
   let placeholderItems = 0;
+  let done = 0;
   for (const item of items) {
     const audio = await renderItemSamples(item, opts);
     if (audio) {
@@ -271,6 +309,8 @@ export async function renderListenQueueSamples(
       parts.push(placeholder);
       placeholderItems++;
     }
+    done++;
+    opts.onProgress?.({ phase: "rendering", done, total: items.length });
     // Keep the page responsive across long queues (0 ms macrotask yield).
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }

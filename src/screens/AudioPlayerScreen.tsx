@@ -59,6 +59,9 @@ export default function AudioPlayerScreen({
   // default quality is the LEAD's 22.05 kHz decision (≈2.6 MB/min).
   const [exportRate, setExportRate] = useState<number>(LISTEN_EXPORT_QUALITIES[0].sampleRate);
   const [exporting, setExporting] = useState(false);
+  // Owner 12-28 ("Yes English download"): the export loads the English neural
+  // voice on demand — the busy state shows that phase and per-item progress.
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [state, setState] = useState<AudioLoopState>({
     playing: false,
     paused: false,
@@ -148,21 +151,35 @@ export default function AudioPlayerScreen({
     const durationSec = estimateListenWavDurationSec(queue.items, { pauseMs: pause, rate });
     return LISTEN_EXPORT_QUALITIES.map((q) => ({ ...q, bytes: wavBytesForDuration(durationSec, q.sampleRate) }));
   }, [queue, pause, rate]);
-  // v1 scope note: English has no offline render until the neural model is
-  // loaded — tell the owner BEFORE they export rather than surprising them.
-  const englishExportsSilent =
+  // Owner 12-28: English glosses ARE exported — the export loads the neural
+  // English voice on demand (first time downloads ~92 MB, then cached). The
+  // note tells the owner about that first-use download; if the load fails,
+  // English still falls back to a short silence (Latin always exports).
+  const englishNeedsVoiceLoad =
     includeEnglish && !isNeuralVoiceReady() && queue.items.some((i) => i.language === "english");
   const handleExport = useCallback(async () => {
     if (exporting || queue.items.length === 0) return;
     setExporting(true);
+    setExportStatus("⏳ Preparing…");
     try {
       await exportListenQueueWav(
         queue.items,
-        { pauseMs: pause, rate, sampleRate: exportRate },
+        {
+          pauseMs: pause,
+          rate,
+          sampleRate: exportRate,
+          onProgress: (p) =>
+            setExportStatus(
+              p.phase === "loading-voice"
+                ? "⏳ Loading the English voice…"
+                : `⏳ Rendering… ${p.done}/${p.total}`,
+            ),
+        },
         `eloqui-listen-${kind}${kind === "current" ? `-lesson-${lessonId}` : ""}.wav`,
       );
     } finally {
       setExporting(false);
+      setExportStatus(null);
     }
   }, [exporting, queue, pause, rate, exportRate, kind, lessonId]);
   return (
@@ -344,10 +361,10 @@ export default function AudioPlayerScreen({
                   </button>
                 ))}
               </div>
-              {englishExportsSilent && (
+              {englishNeedsVoiceLoad && (
                 <p className="mt-2 text-xs text-gray-600">
-                  English glosses need the neural voice loaded to be exported — until then they export as a short
-                  silence. Latin words always export.
+                  English glosses are voiced with the neural English voice — the first export loads it (~92 MB,
+                  one-time). If it can't load, English exports as a short silence. Latin words always export.
                 </p>
               )}
               <button
@@ -355,7 +372,7 @@ export default function AudioPlayerScreen({
                 disabled={exporting || queue.items.length === 0}
                 className="mt-3 w-full rounded-xl border-2 border-burgundy-800 px-6 py-3 font-black text-burgundy-900 transition hover:bg-burgundy-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {exporting ? "⏳ Rendering…" : "⬇ Export .wav"}
+                {exporting ? (exportStatus ?? "⏳ Rendering…") : "⬇ Export .wav"}
               </button>
             </div>
           </div>

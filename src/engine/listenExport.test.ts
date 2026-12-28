@@ -6,8 +6,10 @@
  * rendered with the SAME renderer that plays it, profile pause as silence
  * between items, everything at the chosen quality); the quality options and
  * their size estimates (22.05 kHz vs 44.1 kHz, mono 16-bit); Latin always
- * exports (neural → in-house synth fallback); English without the neural
- * model exports as placeholder silence (v1 scope note).
+ * exports (neural → in-house synth fallback); the English branch — owner
+ * 12-28 "Yes English download": the export loads the neural English voice on
+ * demand (progress reports the loading phase) and voices English glosses with
+ * it; only a failed/unloadable load falls back to placeholder silence.
  *
  * Self-contained (no bun:test import) so `tsc --noEmit` stays at its
  * 7-error baseline. Run with: bun src/engine/listenExport.test.ts
@@ -145,7 +147,7 @@ function check(name: string, cond: boolean, detail?: string) {
   check("format: sizes read as KB/MB", formatWavSize(500) === "500 B" && formatWavSize(2048) === "2 KB" && formatWavSize(3.4 * 1024 * 1024) === "3.4 MB");
 }
 
-// ── The renderer: Latin always renders, English waits for the model ──────
+// ── The renderer: Latin always renders, English loads its voice on demand ──
 async function renderNoNeural() {
   return renderListenQueueSamples(
     [
@@ -216,8 +218,153 @@ async function renderNoNeural() {
   neuralVoice.__setNeuralVoiceForTests(null);
   neuralVoice.__resetNeuralCacheForTests();
 }
+{
+  // With the neural voice loaded BOTH languages render through it (24 kHz →
+  // resampled to the chosen quality) — the exported file matches playback.
+  neuralVoice.__setNeuralVoiceForTests({
+    tokenize: () => ({ input_ids: [] }),
+    idsToAudio: () => Promise.resolve({ audio: new Float32Array(2400), sampling_rate: 24000 }),
+    speak: () => Promise.resolve({ audio: new Float32Array(2400), sampling_rate: 24000 }),
+  } as never);
+  const r = await renderListenQueueSamples(
+    [
+      { text: "porta", language: "latin" },
+      { text: "the gate", language: "english" },
+    ],
+    { pauseMs: 0, rate: 1, sampleRate: 22050 },
+  );
+  const expectedPart = Math.round(2400 * (22050 / 24000));
+  check(
+    "render: neural-ready queue renders every item (resampled 24 kHz → quality)",
+    r.renderedItems === 2 && r.placeholderItems === 0 && r.samples.length === 2 * expectedPart,
+    `len ${r.samples.length} vs ${2 * expectedPart}`,
+  );
+  neuralVoice.__setNeuralVoiceForTests(null);
+  neuralVoice.__resetNeuralCacheForTests();
+}
 
-// ── The browser download is a server no-op ──────────────────────────────
+// ── English branch (owner 12-28 "Yes English download") ────────────────
+{
+  // An English queue on a platform that CANNOT load the model (Bun here —
+  // no window/Cache API): the export still ATTEMPTS the on-demand load
+  // (reported as the loading phase), then falls back to placeholder silence
+  // so the queue's rhythm survives. Latin is unaffected.
+  const progress: import("~/engine/listenExport").ListenExportProgress[] = [];
+  const r = await renderNoNeural();
+  check(
+    "english branch: unloadable platform → load attempted then placeholders",
+    r.renderedItems === 2 && r.placeholderItems === 1,
+    `${r.renderedItems} rendered / ${r.placeholderItems} placeholder`,
+  );
+  neuralVoice.__setNeuralVoiceForTests({
+    tokenize: () => ({ input_ids: [] }),
+    idsToAudio: () => Promise.resolve({ audio: new Float32Array(2400), sampling_rate: 24000 }),
+    speak: () => Promise.resolve({ audio: new Float32Array(2400), sampling_rate: 24000 }),
+  } as never);
+  const r2 = await renderListenQueueSamples(
+    [
+      { text: "porta", language: "latin" },
+      { text: "the gate", language: "english" },
+      { text: "via", language: "latin" },
+    ],
+    { pauseMs: 0, rate: 1, sampleRate: 22050, onProgress: (p) => progress.push(p) },
+  );
+  neuralVoice.__setNeuralVoiceForTests(null);
+  neuralVoice.__resetNeuralCacheForTests();
+  // Voice already READY when the export starts → no loading phase; straight
+  // to per-item rendering progress (1..N of the whole flat queue).
+  check(
+    "english branch: ready voice skips the loading phase and voices English",
+    r2.renderedItems === 3 && r2.placeholderItems === 0,
+    `${r2.renderedItems} rendered / ${r2.placeholderItems} placeholder`,
+  );
+  check(
+    "progress: ready voice → rendering only, done climbs 1..N",
+    progress.length === 3 &&
+      progress.every((p) => p.phase === "rendering") &&
+      progress[0].phase === "rendering" &&
+      progress[0].done === 1 &&
+      progress[2].phase === "rendering" &&
+      progress[2].done === 3 &&
+      progress.every((p) => (p.phase === "rendering" ? p.total === 3 : false)),
+    JSON.stringify(progress),
+  );
+}
+{
+  // The queue's order survives the export: Latin renders through the neural
+  // ids path (silent 1200-sample buffer), English through the native speak
+  // path (0.5-filled 2400-sample buffer) — the assembled file must read
+  // L E L, the expanded queue exactly.
+  neuralVoice.__setNeuralVoiceForTests({
+    tokenize: () => ({ input_ids: [] }),
+    idsToAudio: () => Promise.resolve({ audio: new Float32Array(1200), sampling_rate: 24000 }),
+    speak: () => {
+      const eng = new Float32Array(2400).fill(0.5);
+      return Promise.resolve({ audio: eng, sampling_rate: 24000 });
+    },
+  } as never);
+  const progress: import("~/engine/listenExport").ListenExportProgress[] = [];
+  const r = await renderListenQueueSamples(
+    [
+      { text: "porta", language: "latin" },
+      { text: "the gate", language: "english" },
+      { text: "via", language: "latin" },
+    ],
+    { pauseMs: 0, rate: 1, sampleRate: 22050, onProgress: (p) => progress.push(p) },
+  );
+  neuralVoice.__setNeuralVoiceForTests(null);
+  neuralVoice.__resetNeuralCacheForTests();
+  const lat = Math.round(1200 * (22050 / 24000));
+  const eng = Math.round(2400 * (22050 / 24000));
+  const seg1 = r.samples.slice(0, lat);
+  const seg2 = r.samples.slice(lat, lat + eng);
+  const seg3 = r.samples.slice(lat + eng, lat + eng + lat);
+  check(
+    "english branch: queue order L E L preserved in the exported samples",
+    r.renderedItems === 3 &&
+      r.placeholderItems === 0 &&
+      r.samples.length === lat + eng + lat &&
+      seg1.length === lat &&
+      seg2.length === eng &&
+      seg3.length === lat &&
+      seg2.every((v) => v === 0.5) &&
+      seg1.every((v) => v === 0) &&
+      seg3.every((v) => v === 0),
+    `len ${r.samples.length} vs ${lat}+${eng}+${lat}`,
+  );
+  // An English-bearing queue on an UNREADY voice reports the loading phase
+  // first (here the voice was ready — control: a fresh idle voice does it).
+  const idleProgress: import("~/engine/listenExport").ListenExportProgress[] = [];
+  await renderListenQueueSamples([{ text: "the gate", language: "english" }], {
+    pauseMs: 0,
+    rate: 1,
+    sampleRate: 22050,
+    onProgress: (p) => idleProgress.push(p),
+  });
+  check(
+    "progress: unloaded English queue reports the loading phase first",
+    idleProgress[0]?.phase === "loading-voice" &&
+      idleProgress[idleProgress.length - 1]?.phase === "rendering",
+    JSON.stringify(idleProgress),
+  );
+}
+{
+  // A Latin-only queue never reports the loading phase (owner: Latin keeps
+  // the current renderer; the English model is not pulled for Latin queues).
+  const progress: import("~/engine/listenExport").ListenExportProgress[] = [];
+  await renderListenQueueSamples(
+    [
+      { text: "porta", language: "latin" },
+      { text: "via", language: "latin" },
+    ],
+    { pauseMs: 0, rate: 1, sampleRate: 22050, onProgress: (p) => progress.push(p) },
+  );
+  check(
+    "progress: Latin-only queue has no loading phase",
+    progress.length === 2 && progress.every((p) => p.phase === "rendering"),
+    JSON.stringify(progress),
+  );
+}
 {
   const r = await exportListenQueueWav([{ text: "porta", language: "latin" }], {
     pauseMs: 800,
