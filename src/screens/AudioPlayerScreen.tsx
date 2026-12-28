@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Lesson } from "~/data/latinLessons";
 import { createAudioLoop, type AudioLoopState } from "~/engine/audioPlayer";
-import { expandListenQueue, type ListenUnit } from "~/engine/listenQueue";
+import { expandListenQueue, listenShuffleWeights, shuffleListenQueue, type ListenUnit } from "~/engine/listenQueue";
+import { loadDiagnostics } from "~/engine/storage";
 import {
   LISTEN_EXPORT_QUALITIES,
   estimateListenWavDurationSec,
@@ -50,6 +51,10 @@ export default function AudioPlayerScreen({
   // keep today's shape exactly — block order, Latin leads, English on.
   const [alternate, setAlternate] = useState(false);
   const [englishFirst, setEnglishFirst] = useState(false);
+  // Intelligent shuffle (owner report #9, 12-27): OFF by default; ON the
+  // queue is reordered weighted-random so missed words surface earlier and
+  // the same word never sounds twice in a row (see listenQueue.ts).
+  const [shuffle, setShuffle] = useState(false);
   // Step 4 (scope 12-27): the queue exports as ONE downloadable .wav. The
   // default quality is the LEAD's 22.05 kHz decision (≈2.6 MB/min).
   const [exportRate, setExportRate] = useState<number>(LISTEN_EXPORT_QUALITIES[0].sampleRate);
@@ -94,7 +99,7 @@ export default function AudioPlayerScreen({
   }, [kind, lessonId, lessons, unlockedLessons, includeEnglish]);
   // Toggles 1+2 bake the playback ORDER (and the repeats) into the flat
   // queue — see listenQueue.ts. The core therefore plays each entry once.
-  const queue = useMemo(
+  const expanded = useMemo(
     () =>
       expandListenQueue(units, {
         repeatEach: repeat,
@@ -102,6 +107,18 @@ export default function AudioPlayerScreen({
         englishFirst,
       }),
     [units, repeat, alternate, englishFirst],
+  );
+  // Shuffle ON: weights come from the diagnostics history (persisted wrong
+  // answers per word — the same record the weak-spot system reads); a student
+  // with no history gets an even shuffle. Each toggle-on re-rolls (the
+  // playback core uses Math.random by default), export follows the same order.
+  const weights = useMemo(
+    () => (shuffle ? listenShuffleWeights(loadDiagnostics("latin"), units) : undefined),
+    [shuffle, units],
+  );
+  const queue = useMemo(
+    () => (shuffle ? shuffleListenQueue(expanded, { weights }) : expanded),
+    [expanded, shuffle, weights],
   );
   const player = useMemo(
     () =>
@@ -256,7 +273,20 @@ export default function AudioPlayerScreen({
               >
                 🔁 Loop All
               </button>
+              {/* Intelligent shuffle (owner #9): weighted-random order, weak
+                  words first, no word twice in a row — default OFF. */}
+              <button
+                onClick={() => setShuffle(!shuffle)}
+                className={`rounded-lg px-3 py-2 ${shuffle ? "bg-gold-400" : "bg-gray-100"}`}
+              >
+                🔀 Shuffle
+              </button>
             </div>
+            {shuffle && (
+              <p className="text-xs text-gray-500">
+                Shuffled: words you have missed come earlier, and no word plays twice in a row.
+              </p>
+            )}
             <div className="my-8 text-center">
               <div className="text-3xl font-black">{current?.text ?? "Ready"}</div>
               {state.language && (
