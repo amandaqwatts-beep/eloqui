@@ -10,6 +10,7 @@
  * (prefs), per spec §3.5.
  */
 import type { AudioLoopItem } from "~/engine/audioPlayer";
+import { expandListenQueue, type ListenUnit } from "~/engine/listenQueue";
 import { normalizeAnswer } from "~/engine/answers";
 import { getConfusionPairs, getWorstAreas } from "~/engine/diagnostics";
 import { hashString, mulberry32 } from "~/engine/seededRandom";
@@ -30,6 +31,14 @@ import {
 export interface SleepPlaylist {
   /** `[{latin},{english}]` or `[{latin}]` per word, one copy each; repeat handled by the loop. */
   items: AudioLoopItem[];
+  /**
+   * NEW (owner 12-27/28 Listen toggles): the same queue as RAW per-word units
+   * in playlist order — the screen expands them through expandListenQueue
+   * with its own alternation / language-first / repeat prefs. `items` stays
+   * the default-order flat queue (Latin leads, block shape) so the §3.5
+   * contract is unchanged.
+   */
+  units: ListenUnit[];
   /** Unique encountered words. */
   baseCount: number;
   /** Entries after weight copies. */
@@ -47,9 +56,13 @@ interface PoolEntry {
   conceptId: string;
 }
 
-function wordItems(word: VocabularyItem, includeEnglish: boolean): AudioLoopItem[] {
-  const latin: AudioLoopItem = { text: word.latin, language: "latin" };
-  return includeEnglish ? [latin, { text: word.english, language: "english" }] : [latin];
+function wordUnit(word: VocabularyItem, includeEnglish: boolean): ListenUnit {
+  return includeEnglish ? { latin: word.latin, english: word.english } : { latin: word.latin };
+}
+
+/** Default-order flat queue ([{latin},{english}] blocks) from raw units. */
+function flatItems(units: ListenUnit[]): AudioLoopItem[] {
+  return expandListenQueue(units, { repeatEach: 1 }).items;
 }
 
 /**
@@ -110,7 +123,7 @@ export function buildSleepPlaylist(opts: {
   }
   const baseCount = baseWords.length;
   if (baseCount === 0) {
-    return { items: [], baseCount: 0, poolCount: 0, pairCount: 0, source: "rotation" };
+    return { items: [], units: [], baseCount: 0, poolCount: 0, pairCount: 0, source: "rotation" };
   }
 
   // ── §3.2 Weighting inputs ─────────────────────────────────────
@@ -128,8 +141,8 @@ export function buildSleepPlaylist(opts: {
   // pure lesson-order rotation. Fully deterministic, trivially testable.
   // (Spec §11: lesson-level-only events ⇒ weakness 0 everywhere ⇒ same path.)
   if (weakAreas.length === 0 && pairs.length === 0) {
-    const items = baseWords.flatMap((w) => wordItems(w, includeEnglish));
-    return { items, baseCount, poolCount: baseCount, pairCount: 0, source: "rotation" };
+    const units = baseWords.map((w) => wordUnit(w, includeEnglish));
+    return { items: flatItems(units), units, baseCount, poolCount: baseCount, pairCount: 0, source: "rotation" };
   }
 
   const weakByConcept = new Map(weakAreas.map((w) => [w.conceptId, w]));
@@ -195,9 +208,10 @@ export function buildSleepPlaylist(opts: {
   const poolConceptIds = new Set(pool.map((e) => e.conceptId));
   const weakest = weakAreas.find((w) => poolConceptIds.has(w.conceptId));
 
-  const items = pool.flatMap((e) => wordItems(e.item, includeEnglish));
+  const units = pool.map((e) => wordUnit(e.item, includeEnglish));
   return {
-    items,
+    items: flatItems(units),
+    units,
     baseCount,
     poolCount: pool.length,
     pairCount,

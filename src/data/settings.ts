@@ -83,6 +83,10 @@ export const SLEEP_AUDIO_MAX_MIN = 120;
 export const SLEEP_AUDIO_DEFAULT_REPEAT = 2;
 export const SLEEP_AUDIO_DEFAULT_PAUSE_MS = 1500;
 export const SLEEP_AUDIO_DEFAULT_INCLUDE_ENGLISH = true;
+/** Owner 12-27/28 Listen toggles — Sleep carries English too. Defaults keep
+ *  today's shape: alternation off, Latin leads (block: Latin then English). */
+export const SLEEP_AUDIO_DEFAULT_ALTERNATE = false;
+export const SLEEP_AUDIO_DEFAULT_ENGLISH_FIRST = false;
 export const SLEEP_AUDIO_WEAK_BOOST = 3;
 export const SLEEP_AUDIO_MISTAKE_BOOST = 1;
 export const SLEEP_AUDIO_MAX_WEIGHT = 5;
