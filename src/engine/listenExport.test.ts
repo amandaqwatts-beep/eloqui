@@ -53,8 +53,7 @@ function check(name: string, cond: boolean, detail?: string) {
     out.length === Math.round(4 * (2000 / 3000)),
     `len ${out.length}`,
   );
-  const pos = [0, 1.5, 3];
-  const expect = [0, 0.5, 1];
+  const expect = [0, 0.5, 1]; // sample positions 0, 1.5, 3 in the source
   const okVals = expect.every((v, i) => Math.abs(out[i] - v) < 1e-6);
   check("resample: linear interpolation between neighbors", okVals, `${Array.from(out)}`);
 }
