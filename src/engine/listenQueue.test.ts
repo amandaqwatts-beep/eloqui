@@ -17,7 +17,8 @@
  *   bun src/engine/listenQueue.test.ts
  */
 
-import { expandListenQueue, type ListenUnit } from "~/engine/listenQueue";
+import { expandListenQueue, listenShuffleWeights, shuffleListenQueue, type ListenUnit } from "~/engine/listenQueue";
+import { hashString, mulberry32 } from "~/engine/seededRandom";
 
 let passed = 0;
 let failed = 0;
@@ -103,6 +104,138 @@ check(
   mixed.cycles.every((c) => c >= 1 && c <= 5),
 );
 check("empty units → empty queue", expandListenQueue([], { repeatEach: 3 }).items.length === 0);
+check(
+  "unitIndices stay parallel and identify each entry's unit",
+  mixed.unitIndices.length === mixed.items.length &&
+    JSON.stringify(mixed.unitIndices) === "[0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2]",
+  JSON.stringify(mixed.unitIndices),
+);
+
+// ── Intelligent shuffle (owner report #9, 12-27) ────────────────────────
+
+function entrySig(q: { items: { text: string; language: string }[]; cycles: number[] }): string[] {
+  return q.items.map((i, k) => `${i.text}:${i.language[0].toUpperCase()}:${q.cycles[k]}`);
+}
+
+// No history (no weights) → uniform shuffle that still keeps every promise.
+const sh = shuffleListenQueue(mixed, { rng: mulberry32(hashString("seed-a")) });
+check("shuffle keeps the entry multiset (text:lang:cycle)", JSON.stringify(entrySig(sh).slice().sort()) === JSON.stringify(entrySig(mixed).slice().sort()));
+check("shuffle keeps items/cycles/unitIndices parallel", sh.items.length === sh.cycles.length && sh.cycles.length === sh.unitIndices.length);
+let adjacencyClean = true;
+for (let i = 1; i < sh.unitIndices.length; i++) {
+  if (sh.unitIndices[i] === sh.unitIndices[i - 1]) adjacencyClean = false;
+}
+check("the same item never comes twice in a row", adjacencyClean);
+check("shuffle leaves an empty queue empty", shuffleListenQueue(expandListenQueue([], { repeatEach: 2 })).items.length === 0);
+
+// Same seed → same order (reproducible); different seed → different order.
+const shAgain = shuffleListenQueue(mixed, { rng: mulberry32(hashString("seed-a")) });
+check("same seed reproduces the exact order", JSON.stringify(sh.items) === JSON.stringify(shAgain.items));
+const shB = shuffleListenQueue(mixed, { rng: mulberry32(hashString("seed-b")) });
+check("a different seed gives a different order", JSON.stringify(sh.items) !== JSON.stringify(shB.items));
+
+// Default RNG path runs (Math.random) and keeps the no-adjacency promise.
+const shRandom = shuffleListenQueue(mixed);
+let randomClean = true;
+for (let i = 1; i < shRandom.unitIndices.length; i++) {
+  if (shRandom.unitIndices[i] === shRandom.unitIndices[i - 1]) randomClean = false;
+}
+check("Math.random default also never repeats an item", randomClean && shRandom.unitIndices.length === mixed.items.length);
+
+// Missed units come earlier: weight unit 0 at 5 (capped misses), the rest 1.
+// Over a fixed, deterministic seed set the weighted unit must land earlier
+// on average than the unweighted ones.
+let weightedMean = 0;
+let plainMean = 0;
+const seedCount = 40;
+for (let s = 0; s < seedCount; s++) {
+  const q = shuffleListenQueue(mixed, {
+    weights: [5, 1, 1, 1],
+    rng: mulberry32(hashString(`weight-${s}`)),
+  });
+  let sum0 = 0;
+  let sumAll = 0;
+  for (let i = 0; i < q.unitIndices.length; i++) {
+    sumAll += i;
+    if (q.unitIndices[i] === 0) sum0 += i;
+  }
+  weightedMean += sum0 / 10; // unit 0 has 10 entries (5 cycles × L+E)
+  plainMean += sumAll / q.unitIndices.length;
+}
+weightedMean /= seedCount;
+plainMean /= seedCount;
+check("missed items surface earlier (mean position below queue mean)", weightedMean < plainMean, `weighted ${weightedMean.toFixed(2)} vs plain ${plainMean.toFixed(2)}`);
+
+// No weights array at all ⇒ weights default to 1 for every unit.
+const shNoWeights = shuffleListenQueue(mixed, { rng: mulberry32(hashString("weight-0")) });
+check("missing weights still shuffle cleanly", shNoWeights.unitIndices.length === mixed.items.length);
+
+// A single unit can never avoid adjacency — order is preserved untouched.
+const solo = expandListenQueue([WORD], { repeatEach: 3 });
+const soloSh = shuffleListenQueue(solo, { rng: mulberry32(hashString("solo")) });
+check("single-unit queue keeps its original order", JSON.stringify(soloSh.items) === JSON.stringify(solo.items));
+check("single-unit cycles untouched", JSON.stringify(soloSh.cycles) === JSON.stringify(solo.cycles));
+
+// Missing unitIndices (defensive) → conservative no-op, never a crash.
+const bare = { items: mixed.items, cycles: mixed.cycles, unitIndices: undefined as unknown as number[] };
+check(
+  "missing unitIndices falls back to the input order",
+  JSON.stringify(shuffleListenQueue(bare).items) === JSON.stringify(mixed.items),
+);
+
+// listenShuffleWeights: wrong answers push a unit's weight up (capped),
+// clean/unseen units stay at 1, and normalization matches the engine's
+// concept convention (macrons/case folded, vocab:<normalized lemma>).
+const evts = [
+  { id: "1", ts: "2026-12-27T10:00:00Z", conceptId: "vocab:porta", kind: "vocab" as const, ok: false, source: "lesson" as const },
+  { id: "2", ts: "2026-12-27T10:01:00Z", conceptId: "vocab:porta", kind: "vocab" as const, ok: false, source: "lesson" as const },
+  { id: "3", ts: "2026-12-27T10:02:00Z", conceptId: "vocab:porta", kind: "vocab" as const, ok: true, source: "lesson" as const },
+  { id: "4", ts: "2026-12-27T10:03:00Z", conceptId: "lesson:3", kind: "lesson" as const, ok: false, source: "lesson" as const },
+];
+const wUnits: ListenUnit[] = [{ latin: "Portā" }, { latin: "nauta", english: "sailor" }];
+const w = listenShuffleWeights(evts, wUnits);
+check("two misses ⇒ weight 3 (1 + capped misses)", w[0] === 3, JSON.stringify(w));
+check("no history ⇒ weight 1 (uniform)", w[1] === 1);
+const capEvts = Array.from({ length: 9 }, (_, i) => ({
+  id: `c${i}`, ts: "2026-12-27T10:00:00Z", conceptId: "vocab:porta", kind: "vocab" as const, ok: false, source: "lesson" as const,
+}));
+check("miss weighting caps at 4 extra", listenShuffleWeights(capEvts, wUnits)[0] === 5);
+
+// Stress: across many queue shapes and seeds, adjacency occurs ONLY where it
+// is mathematically unavoidable (max unit count > ceil(n/2)).
+let stressBad = 0;
+for (let s = 0; s < 60; s++) {
+  const rng = mulberry32(hashString(`stress-${s}`));
+  const unitCount = 1 + Math.floor(rng() * 6);
+  const perUnit = 1 + Math.floor(rng() * 4);
+  const units: ListenUnit[] = Array.from({ length: unitCount }, (_, u) => ({
+    latin: `u${u}`,
+    english: `e${u}`,
+  }));
+  const q = shuffleListenQueue(expandListenQueue(units, { repeatEach: perUnit }), {
+    weights: units.map(() => 1 + Math.floor(rng() * 4)),
+    rng: mulberry32(hashString(`stress-run-${s}`)),
+  });
+  const n = q.unitIndices.length;
+  const counts = new Map<number, number>();
+  for (const u of q.unitIndices) counts.set(u, (counts.get(u) ?? 0) + 1);
+  const maxCount = Math.max(...counts.values());
+  const unavoidable = maxCount > Math.ceil(n / 2);
+  for (let i = 1; i < n; i++) {
+    if (q.unitIndices[i] === q.unitIndices[i - 1] && !unavoidable) stressBad++;
+  }
+}
+check("no adjacency across 60 random shapes × weights (except the unavoidable)", stressBad === 0, `${stressBad} violations`);
+// Skewed-but-feasible (4+4): a perfect interleave exists — the shuffle finds it.
+const skewQ = shuffleListenQueue(
+  {
+    items: Array.from({ length: 8 }, (_, i) => ({ text: `t${i % 2}`, language: "latin" as const })),
+    cycles: Array.from({ length: 8 }, () => 1),
+    unitIndices: [0, 0, 0, 0, 1, 1, 1, 1],
+  },
+  { weights: [3, 1], rng: mulberry32(hashString("skew")) },
+);
+check("skewed feasible queue interleaves without adjacency", skewQ.unitIndices.every((u, i) => i === 0 || u !== skewQ.unitIndices[i - 1]), JSON.stringify(skewQ.unitIndices));
 
 // ── Summary ─────────────────────────────────────────────────────────────
 console.log(`listenQueue.test: ${passed} passed, ${failed} failed`);
