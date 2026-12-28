@@ -146,13 +146,20 @@ async function loadKokoroVoice(): Promise<KokoroVoice> {
 }
 
 /**
- * Kick off the lazy load (dynamic import + model download). Idempotent; a
- * session that failed once stays failed until the next page load (silent
- * fallback covers the whole session). Called on first audio use — never at
- * app boot.
+ * Kick off the lazy load (dynamic import + model download) and AWAIT it.
+ * Idempotent; a session that failed once stays failed until the next page load
+ * (silent fallback covers the whole session). Called on first audio use —
+ * never at app boot.
+ *
+ * Returns a promise resolving TRUE when the voice is ready to render, FALSE
+ * when the load failed or this platform cannot load it. Long-standing callers
+ * ignore the result (fire-and-forget, unchanged behavior); the .wav exporter
+ * awaits it so English glosses can be voiced on demand (owner 12-28).
  */
-export function ensureNeuralVoiceLoaded(): void {
-  if (state !== "idle" || !neuralLoadable() || loadPromise) return;
+export function ensureNeuralVoiceLoaded(): Promise<boolean> {
+  if (isNeuralVoiceReady()) return Promise.resolve(true);
+  if (state === "loading" && loadPromise) return loadPromise.then(() => isNeuralVoiceReady());
+  if (state !== "idle" || !neuralLoadable()) return Promise.resolve(false);
   state = "loading";
   loadPromise = loadKokoroVoice()
     .then((voice) => {
@@ -164,6 +171,7 @@ export function ensureNeuralVoiceLoaded(): void {
       state = "failed";
       console.warn("Neural voice unavailable; falling back to the in-house synth.", err);
     });
+  return loadPromise.then(() => isNeuralVoiceReady());
 }
 
 /** The model's live phoneme alphabet, for the defensive char filter. */
