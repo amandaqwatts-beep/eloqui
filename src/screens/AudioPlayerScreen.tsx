@@ -1,7 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Lesson } from "~/data/latinLessons";
 import { createAudioLoop, type AudioLoopState } from "~/engine/audioPlayer";
 import { expandListenQueue, type ListenUnit } from "~/engine/listenQueue";
+import {
+  LISTEN_EXPORT_QUALITIES,
+  estimateListenWavDurationSec,
+  exportListenQueueWav,
+  formatWavSize,
+  wavBytesForDuration,
+} from "~/engine/listenExport";
+import { isNeuralVoiceReady } from "~/engine/neuralVoice";
 import WindowFrame from "~/components/WindowFrame";
 
 interface Props {
@@ -42,6 +50,10 @@ export default function AudioPlayerScreen({
   // keep today's shape exactly — block order, Latin leads, English on.
   const [alternate, setAlternate] = useState(false);
   const [englishFirst, setEnglishFirst] = useState(false);
+  // Step 4 (scope 12-27): the queue exports as ONE downloadable .wav. The
+  // default quality is the LEAD's 22.05 kHz decision (≈2.6 MB/min).
+  const [exportRate, setExportRate] = useState<number>(LISTEN_EXPORT_QUALITIES[0].sampleRate);
+  const [exporting, setExporting] = useState(false);
   const [state, setState] = useState<AudioLoopState>({
     playing: false,
     paused: false,
@@ -111,6 +123,31 @@ export default function AudioPlayerScreen({
   }, [player]);
   const current = queue.items[state.currentItemIndex];
   const cycle = queue.cycles[state.currentItemIndex] ?? 1;
+  // Export estimates (owner: "offer the choice with the file-size estimate"):
+  // one duration estimate for the queue as configured, bytes per quality —
+  // mono 16-bit, 44-byte header. The exporter renders the SAME expanded queue
+  // (repeats, alternation, language-first order all included).
+  const exportSizes = useMemo(() => {
+    const durationSec = estimateListenWavDurationSec(queue.items, { pauseMs: pause, rate });
+    return LISTEN_EXPORT_QUALITIES.map((q) => ({ ...q, bytes: wavBytesForDuration(durationSec, q.sampleRate) }));
+  }, [queue, pause, rate]);
+  // v1 scope note: English has no offline render until the neural model is
+  // loaded — tell the owner BEFORE they export rather than surprising them.
+  const englishExportsSilent =
+    includeEnglish && !isNeuralVoiceReady() && queue.items.some((i) => i.language === "english");
+  const handleExport = useCallback(async () => {
+    if (exporting || queue.items.length === 0) return;
+    setExporting(true);
+    try {
+      await exportListenQueueWav(
+        queue.items,
+        { pauseMs: pause, rate, sampleRate: exportRate },
+        `eloqui-listen-${kind}${kind === "current" ? `-lesson-${lessonId}` : ""}.wav`,
+      );
+    } finally {
+      setExporting(false);
+    }
+  }, [exporting, queue, pause, rate, exportRate, kind, lessonId]);
   return (
     <WindowFrame title="Listen" onBack={onBack} variant="overlay" onReportBug={onReportBug}>
       <main className="px-4 py-8 text-burgundy-900">
@@ -253,6 +290,42 @@ export default function AudioPlayerScreen({
                 className="rounded-xl border-2 border-burgundy-200 px-6 py-4 font-bold"
               >
                 ■ Stop
+              </button>
+            </div>
+            {/* Step 4 (scope 12-27): the whole listening list as ONE .wav —
+                the queue exactly as configured, quality chosen per file size. */}
+            <div className="rounded-xl border-2 border-burgundy-100 bg-cream-50 p-4">
+              <p className="font-bold">⬇ Export .wav</p>
+              <p className="mt-0.5 text-xs text-gray-600">
+                The whole listening list — repeats, order, and pauses exactly as configured — as one downloadable file.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {exportSizes.map((q) => (
+                  <button
+                    key={q.sampleRate}
+                    onClick={() => setExportRate(q.sampleRate)}
+                    className={`rounded-lg px-3 py-2 text-sm font-bold transition ${
+                      exportRate === q.sampleRate
+                        ? "bg-gold-400 text-burgundy-950"
+                        : "bg-gray-100 text-burgundy-800 hover:bg-gray-200"
+                    }`}
+                  >
+                    {q.label} mono · ≈ {formatWavSize(q.bytes)}
+                  </button>
+                ))}
+              </div>
+              {englishExportsSilent && (
+                <p className="mt-2 text-xs text-gray-600">
+                  English glosses need the neural voice loaded to be exported — until then they export as a short
+                  silence. Latin words always export.
+                </p>
+              )}
+              <button
+                onClick={handleExport}
+                disabled={exporting || queue.items.length === 0}
+                className="mt-3 w-full rounded-xl border-2 border-burgundy-800 px-6 py-3 font-black text-burgundy-900 transition hover:bg-burgundy-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {exporting ? "⏳ Rendering…" : "⬇ Export .wav"}
               </button>
             </div>
           </div>

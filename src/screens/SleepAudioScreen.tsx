@@ -22,6 +22,14 @@ import { buildSleepPlaylist } from "~/engine/sleepAudio";
 import { createAudioLoop, type AudioLoopState } from "~/engine/audioPlayer";
 import { expandListenQueue } from "~/engine/listenQueue";
 import {
+  LISTEN_EXPORT_QUALITIES,
+  estimateListenWavDurationSec,
+  exportListenQueueWav,
+  formatWavSize,
+  wavBytesForDuration,
+} from "~/engine/listenExport";
+import { isNeuralVoiceReady } from "~/engine/neuralVoice";
+import {
   loadSleepAudio,
   saveSleepAudio,
   recordSleepSession,
@@ -170,6 +178,11 @@ export default function SleepAudioScreen({
   // ── Session state machine ───────────────────────────────────────
   const [phase, setPhase] = useState<"setup" | "session">("setup");
   const [paused, setPaused] = useState(false);
+  // Step 4 (scope 12-27): the sleep playlist exports as ONE .wav too — the
+  // long, passive use case a downloadable file suits best. Default 22.05 kHz
+  // (the LEAD's size decision).
+  const [exportRate, setExportRate] = useState<number>(LISTEN_EXPORT_QUALITIES[0].sampleRate);
+  const [exporting, setExporting] = useState(false);
   const [sessionKey, setSessionKey] = useState(0); // bump = start
   const [loopState, setLoopState] = useState<AudioLoopState>({
     playing: false,
@@ -344,6 +357,31 @@ export default function SleepAudioScreen({
     playerRef.current?.stop();
     finalize(false);
   }, [finalize]);
+
+  // ── Export (step 4): the expanded queue exactly as configured ────
+  const exportSizes = useMemo(() => {
+    const durationSec = estimateListenWavDurationSec(queue.items, {
+      pauseMs: prefs.pauseMs,
+      rate: SPEECH_SLEEP_RATE,
+      pronMode,
+    });
+    return LISTEN_EXPORT_QUALITIES.map((q) => ({ ...q, bytes: wavBytesForDuration(durationSec, q.sampleRate) }));
+  }, [queue, prefs.pauseMs, pronMode]);
+  const englishExportsSilent =
+    prefs.includeEnglish && !isNeuralVoiceReady() && queue.items.some((i) => i.language === "english");
+  const handleExport = useCallback(async () => {
+    if (exporting || queue.items.length === 0) return;
+    setExporting(true);
+    try {
+      await exportListenQueueWav(
+        queue.items,
+        { pauseMs: prefs.pauseMs, rate: SPEECH_SLEEP_RATE, pronMode, sampleRate: exportRate },
+        "eloqui-sleep-audio.wav",
+      );
+    } finally {
+      setExporting(false);
+    }
+  }, [exporting, queue, prefs.pauseMs, pronMode, exportRate]);
 
   // ── Render ──────────────────────────────────────────────────────
   if (phase === "session") {
@@ -553,6 +591,44 @@ export default function SleepAudioScreen({
             <div className="rounded-xl border-2 border-red-200 bg-red-50 p-4 text-center text-sm font-semibold text-red-800">
               Speech isn't available in this browser. Sleep audio needs your browser's built-in text-to-speech — try
               Safari, Chrome, or Edge.
+            </div>
+          )}
+
+          {/* Export (step 4, scope 12-27): tonight's playlist as one .wav */}
+          {playlist.items.length > 0 && (
+            <div className="rounded-xl border-2 border-burgundy-100 bg-cream-50 p-3">
+              <p className="text-sm font-bold">⬇ Export .wav</p>
+              <p className="mt-0.5 text-xs text-gray-600">
+                Tonight's playlist — repeats, order, and pauses exactly as configured — as one downloadable file.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {exportSizes.map((q) => (
+                  <button
+                    key={q.sampleRate}
+                    onClick={() => setExportRate(q.sampleRate)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      exportRate === q.sampleRate
+                        ? "bg-gold-400 text-burgundy-950"
+                        : "bg-gray-100 text-burgundy-800 hover:bg-gray-200"
+                    }`}
+                  >
+                    {q.label} mono · ≈ {formatWavSize(q.bytes)}
+                  </button>
+                ))}
+              </div>
+              {englishExportsSilent && (
+                <p className="mt-2 text-xs text-gray-600">
+                  English glosses need the neural voice loaded to be exported — until then they export as a short
+                  silence. Latin words always export.
+                </p>
+              )}
+              <button
+                onClick={handleExport}
+                disabled={exporting}
+                className="mt-2 w-full rounded-lg border-2 border-burgundy-300 px-4 py-2 text-sm font-black text-burgundy-900 transition hover:bg-burgundy-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {exporting ? "⏳ Rendering…" : "⬇ Export .wav"}
+              </button>
             </div>
           )}
 
