@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Lesson } from "~/data/latinLessons";
-import { createAudioLoop, type AudioLoopState, type AudioLoopItem } from "~/engine/audioPlayer";
+import { createAudioLoop, type AudioLoopState } from "~/engine/audioPlayer";
+import { expandListenQueue, type ListenUnit } from "~/engine/listenQueue";
 import WindowFrame from "~/components/WindowFrame";
 
 interface Props {
@@ -36,6 +37,11 @@ export default function AudioPlayerScreen({
   const [rate, setRate] = useState(0.85);
   const [loop, setLoop] = useState(false);
   const [includeEnglish, setIncludeEnglish] = useState(true);
+  // Owner 12-27/28 (latin2-placement-audio-scope "Owner answers"): the
+  // Listen screen's English handling is three explicit controls. Defaults
+  // keep today's shape exactly — block order, Latin leads, English on.
+  const [alternate, setAlternate] = useState(false);
+  const [englishFirst, setEnglishFirst] = useState(false);
   const [state, setState] = useState<AudioLoopState>({
     playing: false,
     paused: false,
@@ -43,46 +49,58 @@ export default function AudioPlayerScreen({
     currentRepeat: 0,
   });
   const available = lessons.slice(0, unlockedLessons);
-  const items = useMemo(() => {
-    const vals =
+  // Raw per-word units (Latin headword + optional English gloss). Toggle 3
+  // (English ON/OFF) lives here: OFF simply drops the glosses.
+  const units = useMemo<ListenUnit[]>(() => {
+    const vals: { latin: string; english?: string }[] =
       kind === "current"
         ? (lessons.find((l) => l.id === lessonId)?.vocabulary ?? []).map((v) => ({
-            text: v.latin,
+            latin: v.latin,
             english: v.english,
           }))
         : kind === "vocab"
           ? available.flatMap((l) =>
-              (l.vocabulary ?? []).map((v) => ({ text: v.latin, english: v.english })),
+              (l.vocabulary ?? []).map((v) => ({ latin: v.latin, english: v.english })),
             )
           : kind === "sentences"
             ? available.flatMap((l) =>
                 (l.teachingSteps ?? []).map((s) => ({
-                  text: s.exampleLatin,
+                  latin: s.exampleLatin,
                   english: s.exampleEnglish,
                 })),
               )
             : available.flatMap((l) =>
-                (l.referenceTable?.rows ?? []).map((r) => ({ text: r.join(", "), english: "" })),
+                (l.referenceTable?.rows ?? []).map((r) => ({ latin: r.join(", ") })),
               );
-    return vals.flatMap((v) =>
-      includeEnglish && v.english
-        ? [
-            { text: v.text, language: "latin" as const },
-            { text: v.english, language: "english" as const },
-          ]
-        : [{ text: v.text, language: "latin" as const }],
-    );
+    return includeEnglish
+      ? vals.map((v) => ({ latin: v.latin, english: v.english || undefined }))
+      : vals.map((v) => ({ latin: v.latin }));
+    // `available` is a per-render slice derived from lessons/unlockedLessons —
+    // not a dep (same as the pre-toggle memo); listing it would rebuild the
+    // player every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, lessonId, lessons, unlockedLessons, includeEnglish]);
+  // Toggles 1+2 bake the playback ORDER (and the repeats) into the flat
+  // queue — see listenQueue.ts. The core therefore plays each entry once.
+  const queue = useMemo(
+    () =>
+      expandListenQueue(units, {
+        repeatEach: repeat,
+        alternateEnglishLatin: alternate,
+        englishFirst,
+      }),
+    [units, repeat, alternate, englishFirst],
+  );
   const player = useMemo(
     () =>
       createAudioLoop({
-        items: items as AudioLoopItem[],
-        repeatEach: repeat,
+        items: queue.items,
+        repeatEach: 1, // repeats are baked into queue.items (owner toggles)
         pauseBetweenMs: pause,
         loopForever: loop,
         rate,
       }),
-    [items, repeat, pause, loop, rate],
+    [queue, pause, loop, rate],
   );
   useEffect(() => {
     const off = player.onStateChange(setState);
@@ -91,7 +109,8 @@ export default function AudioPlayerScreen({
       player.stop();
     };
   }, [player]);
-  const current = items[state.currentItemIndex];
+  const current = queue.items[state.currentItemIndex];
+  const cycle = queue.cycles[state.currentItemIndex] ?? 1;
   return (
     <WindowFrame title="Listen" onBack={onBack} variant="overlay" onReportBug={onReportBug}>
       <main className="px-4 py-8 text-burgundy-900">
@@ -132,6 +151,40 @@ export default function AudioPlayerScreen({
               />{" "}
               Include English
             </label>
+            {includeEnglish && (
+              <>
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={alternate}
+                    onChange={(e) => setAlternate(e.target.checked)}
+                  />{" "}
+                  Alternate English/Latin{" "}
+                  <span className="text-xs font-normal text-gray-500">
+                    {alternate
+                      ? englishFirst
+                        ? "(E L E L …)"
+                        : "(L E L E …)"
+                      : `(block: ${englishFirst ? "English" : "Latin"}×${repeat}, then ${englishFirst ? "Latin" : "English"}×${repeat})`}
+                  </span>
+                </label>
+                <div className="flex flex-wrap items-center gap-2 font-semibold">
+                  <span>First language</span>
+                  <button
+                    onClick={() => setEnglishFirst(true)}
+                    className={`rounded-lg px-3 py-2 ${englishFirst ? "bg-gold-400" : "bg-gray-100"}`}
+                  >
+                    English first
+                  </button>
+                  <button
+                    onClick={() => setEnglishFirst(false)}
+                    className={`rounded-lg px-3 py-2 ${!englishFirst ? "bg-gold-400" : "bg-gray-100"}`}
+                  >
+                    Latin first
+                  </button>
+                </div>
+              </>
+            )}
             <div className="flex flex-wrap gap-2">
               {[1, 2, 3, 5].map((x) => (
                 <button
@@ -178,8 +231,8 @@ export default function AudioPlayerScreen({
                 </p>
               )}
               <p className="mt-2 text-sm text-gray-500">
-                Item {items.length ? state.currentItemIndex + 1 : 0} of {items.length}, repeat{" "}
-                {state.currentRepeat} of {repeat}
+                Item {queue.items.length ? state.currentItemIndex + 1 : 0} of {queue.items.length},
+                repeat {cycle} of {repeat}
               </p>
             </div>
             <div className="flex justify-center gap-3">

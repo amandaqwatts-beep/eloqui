@@ -7,6 +7,8 @@ import {
   SLEEP_AUDIO_DEFAULT_INCLUDE_ENGLISH,
   SLEEP_AUDIO_DEFAULT_PAUSE_MS,
   SLEEP_AUDIO_DEFAULT_REPEAT,
+  SLEEP_AUDIO_DEFAULT_ALTERNATE,
+  SLEEP_AUDIO_DEFAULT_ENGLISH_FIRST,
 } from "~/data/settings";
 import type { PronMode } from "~/data/settings";
 import type {
@@ -282,6 +284,11 @@ export interface SleepAudioPrefs {
   repeatEach: number;
   pauseMs: number;
   includeEnglish: boolean;
+  /** Owner 12-27/28 Listen toggles (Sleep carries English too): interleave
+   *  E L per repeat cycle instead of Latin×N-then-English×N blocks, and which
+   *  language leads — both persisted with the rest of the payload (§8). */
+  alternateEnglishLatin: boolean;
+  englishFirst: boolean;
 }
 
 export interface SleepAudioSessionStats {
@@ -303,6 +310,8 @@ export const SLEEP_AUDIO_PREFS_DEFAULTS: SleepAudioPrefs = {
   repeatEach: SLEEP_AUDIO_DEFAULT_REPEAT /* 2 */,
   pauseMs: SLEEP_AUDIO_DEFAULT_PAUSE_MS /* 1500 */,
   includeEnglish: SLEEP_AUDIO_DEFAULT_INCLUDE_ENGLISH /* true */,
+  alternateEnglishLatin: SLEEP_AUDIO_DEFAULT_ALTERNATE /* false */,
+  englishFirst: SLEEP_AUDIO_DEFAULT_ENGLISH_FIRST /* false */,
 };
 
 function numOr(v: unknown, fallback: number): number {
@@ -329,6 +338,12 @@ export function loadSleepAudio(language: Language = "latin"): SleepAudioPayload 
       repeatEach: numOr(prefs.repeatEach, SLEEP_AUDIO_PREFS_DEFAULTS.repeatEach),
       pauseMs: numOr(prefs.pauseMs, SLEEP_AUDIO_PREFS_DEFAULTS.pauseMs),
       includeEnglish: typeof prefs.includeEnglish === "boolean" ? prefs.includeEnglish : SLEEP_AUDIO_PREFS_DEFAULTS.includeEnglish,
+      alternateEnglishLatin:
+        typeof prefs.alternateEnglishLatin === "boolean"
+          ? prefs.alternateEnglishLatin
+          : SLEEP_AUDIO_PREFS_DEFAULTS.alternateEnglishLatin,
+      englishFirst:
+        typeof prefs.englishFirst === "boolean" ? prefs.englishFirst : SLEEP_AUDIO_PREFS_DEFAULTS.englishFirst,
     },
     stats: {
       lastSessionAt: typeof stats.lastSessionAt === "string" ? stats.lastSessionAt : null,

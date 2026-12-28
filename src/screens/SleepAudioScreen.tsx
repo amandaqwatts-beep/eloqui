@@ -20,6 +20,7 @@ import type { DiagnosticEvent } from "~/engine/types";
 import type { LatinMode } from "~/engine/ipaConverter";
 import { buildSleepPlaylist } from "~/engine/sleepAudio";
 import { createAudioLoop, type AudioLoopState } from "~/engine/audioPlayer";
+import { expandListenQueue } from "~/engine/listenQueue";
 import {
   loadSleepAudio,
   saveSleepAudio,
@@ -137,6 +138,20 @@ export default function SleepAudioScreen({
     [lessons, completedLessonIds, currentLessonId, events, prefs.includeEnglish, language],
   );
 
+  // Owner 12-27/28 Listen toggles (Sleep carries English too): the playlist's
+  // raw units expand through the same pure helper as Listen — alternation,
+  // language-first, and repeatEach bake into the flat queue (repeats included,
+  // so the core plays each entry once). Defaults keep today's shape.
+  const queue = useMemo(
+    () =>
+      expandListenQueue(playlist.units, {
+        repeatEach: prefs.repeatEach,
+        alternateEnglishLatin: prefs.alternateEnglishLatin,
+        englishFirst: prefs.englishFirst,
+      }),
+    [playlist.units, prefs.repeatEach, prefs.alternateEnglishLatin, prefs.englishFirst],
+  );
+
   const focusLine = useMemo(() => {
     if (playlist.items.length === 0) return "";
     if (playlist.source === "diagnostic") {
@@ -227,15 +242,15 @@ export default function SleepAudioScreen({
   const player = useMemo(
     () =>
       createAudioLoop({
-        items: playlist.items,
-        repeatEach: prefs.repeatEach,
+        items: queue.items,
+        repeatEach: 1, // repeats baked into queue.items (owner 12-27/28 toggles)
         pauseBetweenMs: prefs.pauseMs,
         autoStopAfterMs: planMs,
         rate: SPEECH_SLEEP_RATE, // voice-tts P3: passive listening runs a touch slower
         pronMode,
         onComplete: handleTimerComplete,
       }),
-    [playlist.items, prefs.repeatEach, prefs.pauseMs, planMs, pronMode, handleTimerComplete],
+    [queue, prefs.pauseMs, planMs, pronMode, handleTimerComplete],
   );
   useEffect(() => {
     playerRef.current = player;
@@ -286,7 +301,7 @@ export default function SleepAudioScreen({
 
   // ── Handlers ────────────────────────────────────────────────────
   const handleStart = useCallback(() => {
-    if (!speechOk || playlist.items.length === 0) return;
+    if (!speechOk || queue.items.length === 0) return;
     const raw = Number(customMin);
     const dur = clampDuration(Number.isFinite(raw) ? raw : prefs.durationMin);
     updatePrefs({ durationMin: dur });
@@ -302,7 +317,7 @@ export default function SleepAudioScreen({
     setPhase("session");
     void requestWakeLock();
     setSessionKey((k) => k + 1);
-  }, [speechOk, playlist.items.length, customMin, prefs.durationMin, updatePrefs, requestWakeLock]);
+  }, [speechOk, queue.items.length, customMin, prefs.durationMin, updatePrefs, requestWakeLock]);
 
   const handlePause = useCallback(() => {
     accumulatedMsRef.current += Date.now() - segmentStartRef.current;
@@ -332,8 +347,9 @@ export default function SleepAudioScreen({
 
   // ── Render ──────────────────────────────────────────────────────
   if (phase === "session") {
-    const itemIndex = Math.min(Math.max(loopState.currentItemIndex, 0), playlist.items.length - 1);
-    const current = playlist.items[itemIndex];
+    const itemIndex = Math.min(Math.max(loopState.currentItemIndex, 0), queue.items.length - 1);
+    const current = queue.items[itemIndex];
+    const cycle = queue.cycles[itemIndex] ?? 1;
     const remainingMs = paused
       ? (loopState.remainingMs ?? 0)
       : loopState.endsAt !== undefined
@@ -351,8 +367,7 @@ export default function SleepAudioScreen({
           )}
         </div>
         <p className="mt-8 text-sm text-cream-400">
-          Item {itemIndex + 1} of {playlist.items.length} · repeat{" "}
-          {Math.max(1, loopState.currentRepeat)} of {prefs.repeatEach}
+          Item {itemIndex + 1} of {queue.items.length} · repeat {cycle} of {prefs.repeatEach}
         </p>
         <p className="mt-2 text-2xl font-bold tabular-nums text-gold-300">
           {formatCountdown(remainingMs)} left
@@ -465,11 +480,15 @@ export default function SleepAudioScreen({
             </div>
           </div>
 
-          {/* Cadence: fixed in v1 (spec §2/§6) */}
+          {/* Cadence (owner 12-27/28 toggles shape the wording) */}
           <div className="rounded-xl bg-cream-100 p-3 text-sm">
             <p className="font-bold">Cadence</p>
             <p className="mt-1 text-xs text-gray-600">
-              Each word plays twice — Latin, then English — at a restful pace.
+              {!prefs.includeEnglish
+                ? `Each word plays ${prefs.repeatEach}× — Latin only — at a restful pace.`
+                : prefs.alternateEnglishLatin
+                  ? `English and Latin alternate each cycle (${prefs.englishFirst ? "E L" : "L E"}), ${prefs.repeatEach}× — at a restful pace.`
+                  : `Each word plays ${prefs.repeatEach}× — ${prefs.englishFirst ? "English, then Latin" : "Latin, then English"} — at a restful pace.`}
             </p>
           </div>
 
@@ -482,6 +501,43 @@ export default function SleepAudioScreen({
             />
             Include English gloss
           </label>
+
+          {/* Owner 12-27/28 Listen toggles — shown while English is carried */}
+          {prefs.includeEnglish && (
+            <>
+              <label className="flex items-center gap-2 font-semibold">
+                <input
+                  type="checkbox"
+                  checked={prefs.alternateEnglishLatin}
+                  onChange={(e) => updatePrefs({ alternateEnglishLatin: e.target.checked })}
+                />
+                Alternate English/Latin
+              </label>
+              <div className="flex flex-wrap items-center gap-2 font-semibold">
+                <span>First language</span>
+                <button
+                  onClick={() => updatePrefs({ englishFirst: true })}
+                  className={`rounded-lg px-3 py-2 text-sm font-bold transition ${
+                    prefs.englishFirst
+                      ? "bg-gold-400 text-burgundy-950"
+                      : "bg-gray-100 text-burgundy-800 hover:bg-gray-200"
+                  }`}
+                >
+                  English first
+                </button>
+                <button
+                  onClick={() => updatePrefs({ englishFirst: false })}
+                  className={`rounded-lg px-3 py-2 text-sm font-bold transition ${
+                    !prefs.englishFirst
+                      ? "bg-gold-400 text-burgundy-950"
+                      : "bg-gray-100 text-burgundy-800 hover:bg-gray-200"
+                  }`}
+                >
+                  Latin first
+                </button>
+              </div>
+            </>
+          )}
 
           {/* Tonight's focus (spec §2) / empty universe (§2.1) */}
           {playlist.items.length > 0 ? (
