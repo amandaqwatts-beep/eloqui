@@ -427,7 +427,8 @@ export async function renderListenQueueWavBlob(
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
   const header = encodeWavHeader(totalSamples, sampleRate);
-  const blob = new Blob([header, ...parts], { type: "audio/wav" });
+  const headerBuf = header.buffer.slice(header.byteOffset, header.byteOffset + header.byteLength) as ArrayBuffer;
+  const blob = new Blob([headerBuf, ...parts], { type: "audio/wav" });
   return {
     blob,
     summary: {
