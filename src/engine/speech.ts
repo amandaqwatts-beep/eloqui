@@ -53,6 +53,7 @@ import {
   renderNeuralEnglish,
   renderNeuralLatin,
 } from "~/engine/neuralVoice";
+import { hasParsableLatin } from "~/engine/neuralOnset";
 
 let voices: SpeechSynthesisVoice[] | null = null;
 let listening = false;
@@ -319,6 +320,14 @@ export function speakOnce(text: string, opts: SpeakOnceOptions = {}): void {
  *      link serves every utterance.
  *   3. WEB-SPEECH LADDER: browser voices speak the mode-matched respelling.
  *
+ * NOT-LATIN TEXT (owner bug 2026-12-28, report A: "sometimes reverts to the
+ * old bad voice for latin"): text the OUR-planner parses NOWHERE (numbers,
+ * symbols, non-Latin scripts) has nothing for any Latin link to say; it used
+ * to fall through to the ladder speaking the raw string through the mode's
+ * ITALIAN browser voice. Unparsable text now takes the ENGLISH voice stage
+ * instead, at the top, so the neural voice (or an English ladder voice) reads
+ * it natively. (English chart labels parse as pseudo-Latin and stay here.)
+ *
  * `fallbackSpokenText` (optional): when link 3 takes over, speak THIS string
  * verbatim instead of re-transcribing `text` (vocab tables speak exactly the
  * respelling shown in the Pronunciation column; latinToSpeechText would
@@ -330,6 +339,7 @@ export function startLatinVoice(
   rate?: number,
   fallbackSpokenText?: string,
 ): VoiceHandle {
+  if (!hasParsableLatin(text, mode)) return startEnglishVoice(text, rate);
   const engineOn = isSynthEngineActive();
   if (!engineOn) return speakOnceHandle(fallbackSpokenText ?? latinToSpeechText(text, mode), { language: "latin", mode, rate });
   if (isNeuralVoiceReady()) return neuralThenFallback(

@@ -28,7 +28,9 @@ export {}; // module marker — top-level await requires it
 import { latinTextToKokoroIpa } from "~/engine/neuralPhonemes";
 import {
   englishVoicelessOnset,
+  hasParsableLatin,
   plannedVoicelessOnset,
+  trimNeuralEdgeSilence,
   trimSpuriousVoicedOnset,
 } from "~/engine/neuralOnset";
 import {
@@ -333,6 +335,90 @@ await test("three consecutive render failures re-arm the model for a reload", as
   expect(isNeuralVoiceReady()).toBe(false);
   __setNeuralVoiceForTests(null); // leave the module clean
   __resetNeuralFailureStateForTests();
+});
+
+// ── 7. EDGE-SILENCE TRIM (owner 12-28, reports A/B) ──────────────────
+
+await test("edge trim: the model's dead head/tail air is removed", () => {
+  // 300 ms leading silence + 200 ms word + 400 ms trailing silence.
+  const padded = frames([
+    { kind: "silence", ms: 300 },
+    { kind: "voiced", ms: 200 },
+    { kind: "silence", ms: 400 },
+  ]);
+  const r = trimNeuralEdgeSilence(padded, SR);
+  // Head keeps 15 ms floor (300−15=285 removed); tail keeps 40 ms (360 removed).
+  expect(r.trimmedHeadMs).toBe(285);
+  expect(r.trimmedTailMs).toBe(360);
+  if (r.samples.length !== padded.length - Math.round((SR * 645) / 1000)) {
+    throw new Error(`trimmed length ${r.samples.length}`);
+  }
+});
+
+await test("edge trim: clean edges are untouched (same reference)", () => {
+  const clean = frames([{ kind: "voiced", ms: 200 }]);
+  const r = trimNeuralEdgeSilence(clean, SR);
+  expect(r.trimmedHeadMs).toBe(0);
+  expect(r.trimmedTailMs).toBe(0);
+  expect(r.samples).toBe(clean);
+});
+
+await test("edge trim: all-silence render is fail-safe, untouched", () => {
+  const silence = frames([{ kind: "silence", ms: 500 }]);
+  const r = trimNeuralEdgeSilence(silence, SR);
+  expect(r.samples).toBe(silence);
+  expect(r.trimmedHeadMs).toBe(0);
+  expect(r.trimmedTailMs).toBe(0);
+});
+
+await test("edge trim: over-cap dead air is left (never eats the render)", () => {
+  const mostlyDead = frames([
+    { kind: "silence", ms: 2_000 },
+    { kind: "voiced", ms: 100 },
+  ]);
+  const r = trimNeuralEdgeSilence(mostlyDead, SR);
+  // Cap: at most 1200 ms removed from the head (1985 kept −15 ms floor logic:
+  // first sound at frame 400 → headFrames capped at 240 → 1200 ms removed).
+  expect(r.trimmedHeadMs).toBe(1_200);
+  expect(r.samples.length).toBe(mostlyDead.length - Math.round((SR * 1_200) / 1000));
+});
+
+await test("renderNeuralLatin trims edge silence then the onset lead", async () => {
+  // [200 ms silence][180 ms voiced lead][burst][200 ms voiced]: edge trim
+  // removes the 185 ms head (15 ms floor kept), then the onset guard cuts the
+  // 180 ms lead AND the kept 15 ms silence (cut lands on the burst) — net
+  // 380 ms gone, the audio opens on the burst.
+  const paddedDirty = frames([
+    { kind: "silence", ms: 200 },
+    { kind: "voiced", ms: 180 },
+    { kind: "burst", ms: 10 },
+    { kind: "voiced", ms: 200 },
+  ]);
+  __setNeuralVoiceForTests({
+    tokenize: () => ({ input_ids: [1] }),
+    idsToAudio: async () => ({ audio: paddedDirty, sampling_rate: SR }),
+    speak: async () => ({ audio: paddedDirty, sampling_rate: SR }),
+  } as never);
+  __resetNeuralCacheForTests();
+  const audio = await renderNeuralLatin("porta", "ecclesiastical");
+  expect(audio.samples.length).toBe(paddedDirty.length - Math.round((SR * 380) / 1000));
+  __setNeuralVoiceForTests(null);
+  __resetNeuralCacheForTests();
+});
+
+// ── 8. NOT-PARSABLE-LATIN GUARD (owner 12-28, report A) ──────────────
+
+await test("hasParsableLatin: real Latin and pseudo-Latin chart labels parse", () => {
+  expect(hasParsableLatin("terra maris", "ecclesiastical")).toBeTruthy();
+  expect(hasParsableLatin("pā, ōrum", "ecclesiastical")).toBeTruthy();
+  // English labels DO parse as pseudo-Latin — they stay on the Latin stage.
+  expect(hasParsableLatin("Nominative, Genitive", "ecclesiastical")).toBeTruthy();
+});
+
+await test("hasParsableLatin: unparsable text is flagged for the English stage", () => {
+  expect(hasParsableLatin("1, 2, 3", "ecclesiastical")).toBe(false);
+  expect(hasParsableLatin("", "ecclesiastical")).toBe(false);
+  expect(hasParsableLatin("— … ;", "ecclesiastical")).toBe(false);
 });
 
 __setNeuralVoiceForTests(null); // leave the module clean for other suites

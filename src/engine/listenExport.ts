@@ -37,6 +37,7 @@ import {
   renderNeuralEnglish,
   renderNeuralLatin,
 } from "~/engine/neuralVoice";
+import { hasParsableLatin } from "~/engine/neuralOnset";
 
 // ── Quality options (owner: configurable, with size estimates) ──────
 
@@ -232,6 +233,21 @@ async function renderItemSamples(
   const rate = clampRate(cadence.rate);
   const mode = cadence.pronMode ?? "ecclesiastical";
   if (item.language === "latin") {
+    // NOT-PARSABLE LATIN (owner 12-28, report A): text the planner parses
+    // nowhere takes the ENGLISH voice stage when it is loaded — the same
+    // dispatch playback makes. Checked FIRST: even a commas-only string would
+    // otherwise "render" through the Latin path as model silence.
+    if (!hasParsableLatin(item.text, mode)) {
+      if (isNeuralVoiceReady()) {
+        try {
+          const audio = await renderNeuralEnglish(item.text, rate);
+          if (audio.samples.length > 0) return { samples: audio.samples, sampleRate: audio.sampleRate };
+        } catch {
+          /* placeholder silence */
+        }
+      }
+      return null;
+    }
     if (isNeuralVoiceReady()) {
       try {
         const audio = await renderNeuralLatin(item.text, mode, rate);

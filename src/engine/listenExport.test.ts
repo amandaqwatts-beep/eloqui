@@ -366,6 +366,30 @@ async function renderNoNeural() {
   );
 }
 {
+  // NOT-PARSABLE LATIN (owner 12-28, report A): a Latin-marked item the
+  // planner parses nowhere (digits/symbols) renders through the ENGLISH
+  // neural voice when it is loaded — the same text playback hands the
+  // English voice stage — instead of exporting as placeholder silence.
+  neuralVoice.__setNeuralVoiceForTests({
+    tokenize: () => ({ input_ids: [] }),
+    idsToAudio: () => Promise.resolve({ audio: new Float32Array(1200), sampling_rate: 24000 }),
+    speak: () => Promise.resolve({ audio: new Float32Array(2400).fill(0.5), sampling_rate: 24000 }),
+  } as never);
+  const r = await renderListenQueueSamples([{ text: "1, 2, 3", language: "latin" }], {
+    pauseMs: 0,
+    rate: 1,
+    sampleRate: 22050,
+  });
+  neuralVoice.__setNeuralVoiceForTests(null);
+  neuralVoice.__resetNeuralCacheForTests();
+  const eng = Math.round(2400 * (22050 / 24000));
+  check(
+    "not-parsable latin item renders through the english voice, not silence",
+    r.renderedItems === 1 && r.placeholderItems === 0 && r.samples.length === eng,
+    `${r.renderedItems} rendered / ${r.placeholderItems} placeholder, len ${r.samples.length} vs ${eng}`,
+  );
+}
+{
   const r = await exportListenQueueWav([{ text: "porta", language: "latin" }], {
     pauseMs: 800,
     sampleRate: 22050,

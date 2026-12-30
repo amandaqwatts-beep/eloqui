@@ -32,7 +32,12 @@
  */
 
 import { filterToAlphabet, latinTextToKokoroIpa, KOKORO_PHONEME_ALPHABET } from "~/engine/neuralPhonemes";
-import { englishVoicelessOnset, plannedVoicelessOnset, trimSpuriousVoicedOnset } from "~/engine/neuralOnset";
+import {
+  englishVoicelessOnset,
+  plannedVoicelessOnset,
+  trimNeuralEdgeSilence,
+  trimSpuriousVoicedOnset,
+} from "~/engine/neuralOnset";
 import type { LatinMode } from "~/engine/ipaConverter";
 
 /** Pinned vendor versions (kokoro-js official browser usage: jsdelivr +esm). */
@@ -339,5 +344,13 @@ function toNeuralAudio(raw: { audio: Float32Array; sampling_rate: number }): Neu
   const samples = raw.audio instanceof Float32Array ? raw.audio : new Float32Array(raw.audio);
   if (samples.length === 0) throw new Error("neural voice: empty render");
   const sampleRate = raw.sampling_rate || KOKORO_SAMPLE_RATE;
-  return { samples, sampleRate, durationSec: samples.length / sampleRate };
+  // EDGE-SILENCE TRIM (owner 12-28, reports A/B): the model pads every render
+  // with ~0.1–0.5 s of leading and trailing silence; between the configured
+  // gap that is the "takes forever between words" dead stretch on every item.
+  // Both neural paths (Latin + English) trim here — playback, repeats and the
+  // .wav export all get the tighter pacing; the pure trimmer is fail-safe
+  // (all-silence and over-cap renders are left alone).
+  const trimmed = trimNeuralEdgeSilence(samples, sampleRate);
+  const out = trimmed.samples;
+  return { samples: out, sampleRate, durationSec: out.length / sampleRate };
 }
