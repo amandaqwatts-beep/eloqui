@@ -54,6 +54,7 @@ import {
   renderNeuralLatin,
 } from "~/engine/neuralVoice";
 import { hasParsableLatin } from "~/engine/neuralOnset";
+import type { SpeechItem, VoiceOptions } from "~/engine/audioCore";
 
 let voices: SpeechSynthesisVoice[] | null = null;
 let listening = false;

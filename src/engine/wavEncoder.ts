@@ -8,13 +8,26 @@
  *
  * `encodeWavBytes` is pure (Bun-testable: header fields asserted in
  * wavEncoder.test.ts); `encodeWavBlob`/`downloadWav` are the browser side.
+ *
+ * STREAMED ENCODING (owner bug 2026-12-28, report C — "crashed while I was
+ * exporting"): a long queue used to be materialized FOUR times over — per-item
+ * float parts, one assembled Float32Array, one 16-bit copy, and the Blob's own
+ * copy — minutes of audio at float precision spiked past the tab's heap. The
+ * encoder is now chunk-shaped: `encodeWavHeader(numSamples, rate)` writes the
+ * 44-byte RIFF header from a KNOWN total, and `encodeWavChunkBytes(samples)`
+ * quantizes ONE chunk at a time, so a caller can feed items as they render and
+ * compose the Blob from per-chunk parts without ever holding the whole file's
+ * float image. `encodeWavBytes` stays byte-identical over the same helpers.
  */
 
-/** Encode mono Float32 samples (-1..1) as a 16-bit PCM WAV file. Pure. */
-export function encodeWavBytes(samples: Float32Array, sampleRate = 44100): Uint8Array {
-  const numSamples = samples.length;
+/**
+ * The 44-byte PCM WAV header for `numSamples` mono 16-bit frames at
+ * `sampleRate`. Pure — call it once the total is known, then append
+ * `encodeWavChunkBytes` payloads.
+ */
+export function encodeWavHeader(numSamples: number, sampleRate = 44100): Uint8Array {
   const dataSize = numSamples * 2;
-  const buffer = new ArrayBuffer(44 + dataSize);
+  const buffer = new ArrayBuffer(44);
   const view = new DataView(buffer);
   const writeStr = (offset: number, s: string) => {
     for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
@@ -33,15 +46,36 @@ export function encodeWavBytes(samples: Float32Array, sampleRate = 44100): Uint8
   view.setUint16(34, 16, true); // bits per sample
   writeStr(36, "data");
   view.setUint32(40, dataSize, true);
-  // Samples: little-endian int16; standard asymmetric mapping (negative full
-  // scale reaches -32768); clamped; NaN/Inf → 0.
+  return new Uint8Array(buffer);
+}
+
+/**
+ * One chunk of samples → its little-endian int16 WAV payload (NO header).
+ * Same quantization as `encodeWavBytes` has always used: little-endian int16;
+ * standard asymmetric mapping (negative full scale reaches -32768); clamped;
+ * NaN/Inf → 0. Pure.
+ */
+export function encodeWavChunkBytes(samples: Float32Array): Uint8Array {
+  const numSamples = samples.length;
+  const bytes = new Uint8Array(numSamples * 2);
+  const view = new DataView(bytes.buffer);
   for (let i = 0; i < numSamples; i++) {
     let s = samples[i];
     if (!Number.isFinite(s)) s = 0;
     s = Math.max(-1, Math.min(1, s));
-    view.setInt16(44 + i * 2, Math.round(s <= 0 ? s * 32768 : s * 32767), true);
+    view.setInt16(i * 2, Math.round(s <= 0 ? s * 32768 : s * 32767), true);
   }
-  return new Uint8Array(buffer);
+  return bytes;
+}
+
+/** Encode mono Float32 samples (-1..1) as a complete 16-bit PCM WAV file. Pure. */
+export function encodeWavBytes(samples: Float32Array, sampleRate = 44100): Uint8Array {
+  const header = encodeWavHeader(samples.length, sampleRate);
+  const data = encodeWavChunkBytes(samples);
+  const out = new Uint8Array(header.length + data.length);
+  out.set(header, 0);
+  out.set(data, header.length);
+  return out;
 }
 
 /** Browser: encode to a downloadable Blob (audio/wav). */
@@ -50,10 +84,13 @@ export function encodeWavBlob(samples: Float32Array, sampleRate = 44100): Blob {
   return new Blob([bytes.buffer as ArrayBuffer], { type: "audio/wav" });
 }
 
-/** Browser: encode + trigger a download of `<filename>.wav`. */
-export function downloadWav(samples: Float32Array, filename: string, sampleRate = 44100): void {
+/**
+ * Browser: trigger a download of an ALREADY-ENCODED blob as `<filename>`.
+ * The streaming export path composes its Blob from per-chunk parts (memory)
+ * and lands it here.
+ */
+export function downloadWavBlob(blob: Blob, filename: string): void {
   if (typeof document === "undefined") return;
-  const blob = encodeWavBlob(samples, sampleRate);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -62,4 +99,10 @@ export function downloadWav(samples: Float32Array, filename: string, sampleRate 
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+/** Browser: encode + trigger a download of `<filename>.wav`. */
+export function downloadWav(samples: Float32Array, filename: string, sampleRate = 44100): void {
+  if (typeof document === "undefined") return;
+  downloadWavBlob(encodeWavBlob(samples, sampleRate), filename);
 }

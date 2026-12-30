@@ -22,10 +22,12 @@ import {
   exportListenQueueWav,
   formatWavSize,
   renderListenQueueSamples,
+  renderListenQueueWavBlob,
   resampleLinear,
   silenceSamples,
   wavBytesForDuration,
 } from "~/engine/listenExport";
+import { encodeWavBytes } from "~/engine/wavEncoder";
 import { synthesizeLatin } from "~/engine/speechSynth";
 import * as neuralVoice from "~/engine/neuralVoice";
 import type { AudioLoopItem } from "~/engine/audioPlayer";
@@ -387,6 +389,44 @@ async function renderNoNeural() {
     "not-parsable latin item renders through the english voice, not silence",
     r.renderedItems === 1 && r.placeholderItems === 0 && r.samples.length === eng,
     `${r.renderedItems} rendered / ${r.placeholderItems} placeholder, len ${r.samples.length} vs ${eng}`,
+  );
+}
+{
+  // STREAMED EXPORT (owner 12-28, report C — the crash): the streaming path
+  // encodes per-item chunks and composes the Blob; the file must be
+  // BYTE-IDENTICAL to the assembled-samples encode of the same queue.
+  neuralVoice.__setNeuralVoiceForTests({
+    tokenize: () => ({ input_ids: [] }),
+    idsToAudio: () => Promise.resolve({ audio: new Float32Array(1200).fill(0.3), sampling_rate: 24000 }),
+    speak: () => Promise.resolve({ audio: new Float32Array(2400).fill(0.5), sampling_rate: 24000 }),
+  } as never);
+  const queue: AudioLoopItem[] = [
+    { text: "porta", language: "latin" },
+    { text: "the gate", language: "english" },
+    { text: "via", language: "latin" },
+    { text: "1, 2, 3", language: "latin" }, // not-parsable → English voice, not silence
+  ];
+  const opts = { pauseMs: 350, rate: 1, sampleRate: 22050 } as const;
+  const assembled = await renderListenQueueSamples(queue, opts);
+  const streamed = await renderListenQueueWavBlob(queue, opts);
+  neuralVoice.__setNeuralVoiceForTests(null);
+  neuralVoice.__resetNeuralCacheForTests();
+  const streamedBytes = new Uint8Array(await streamed.blob.arrayBuffer());
+  const reference = encodeWavBytes(assembled.samples, 22050);
+  let identical = streamedBytes.length === reference.length;
+  if (identical) for (let i = 0; i < reference.length; i++) if (streamedBytes[i] !== reference[i]) { identical = false; break; }
+  check(
+    "streamed export: byte-identical to the assembled-samples encode",
+    identical &&
+      streamed.summary.renderedItems === assembled.renderedItems &&
+      streamed.summary.placeholderItems === assembled.placeholderItems,
+    `${streamedBytes.length} vs ${reference.length} bytes`,
+  );
+  check(
+    "streamed export: summary matches the assembled path",
+    streamed.summary.sampleRate === 22050 &&
+      Math.abs(streamed.summary.durationSec - assembled.durationSec) < 1e-6,
+    JSON.stringify(streamed.summary),
   );
 }
 {

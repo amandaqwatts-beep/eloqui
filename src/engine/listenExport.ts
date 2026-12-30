@@ -24,13 +24,19 @@
  * as a short placeholder silence, preserving the queue's rhythm.
  *
  * Pure core (resample/silence/assemble/estimate) is Bun-testable; the browser
- * half is `exportListenQueueWav` (download) — a server no-op.
+ * half is `exportListenQueueWav` (download) — a server no-op. The DOWNLOAD is
+ * STREAMED (owner 12-28, report C: the tab crashed while exporting — the
+ * whole queue's float image was being materialized four times over):
+ * renderListenQueueWavBlob encodes each rendered item to its 16-bit chunk
+ * immediately and composes the Blob from per-chunk parts, freeing each item's
+ * float buffers as it goes. renderListenQueueSamples keeps the assembled
+ * float path for the pure/test surface.
  */
 
 import type { AudioLoopItem } from "~/engine/audioPlayer";
 import type { LatinMode } from "~/engine/ipaConverter";
 import { synthesizeLatin } from "~/engine/speechSynth";
-import { downloadWav } from "~/engine/wavEncoder";
+import { downloadWavBlob, encodeWavChunkBytes, encodeWavHeader } from "~/engine/wavEncoder";
 import {
   ensureNeuralVoiceLoaded,
   isNeuralVoiceReady,
@@ -344,22 +350,113 @@ export async function renderListenQueueSamples(
 
 let EXPORT_GEN = 0;
 
+export interface ListenWavExportResult {
+  sampleRate: number;
+  durationSec: number;
+  renderedItems: number;
+  placeholderItems: number;
+}
+
+/**
+ * STREAMED export (owner bug 2026-12-28, report C — the tab crashed while
+ * exporting). Renders the queue item by item and encodes each rendered item
+ * to its 16-bit WAV chunk IMMEDIATELY, composing the file's Blob from
+ * per-chunk parts — the whole queue's float image is never held at once
+ * (the old path materialized it four times over: parts, assembly, encode,
+ * Blob). Each part's float references are dropped right after its chunk is
+ * taken, so peak memory is one item's render + resample + its own chunk.
+ *
+ * Same queue semantics as renderListenQueueSamples: the same renderers, the
+ * profile pause as silence before every item except the first, everything at
+ * the chosen quality; the loading-voice phase for English-bearing queues is
+ * identical. The header is written once the total is known (sum of chunks +
+ * pauses). Pure enough for Bun (Blob exists there) — the test suite asserts
+ * the streamed file is byte-identical to the assembled-samples encode.
+ */
+export async function renderListenQueueWavBlob(
+  items: AudioLoopItem[],
+  opts: ListenWavOptions,
+): Promise<{ blob: Blob; summary: ListenWavExportResult }> {
+  const sampleRate = opts.sampleRate;
+  const pauseSamples = silenceSamples(Math.max(0, opts.pauseMs), sampleRate).length;
+  const placeholder = silenceSamples(opts.unrenderableSilenceMs ?? 700, sampleRate);
+  if (items.some((item) => item.language === "english") && !isNeuralVoiceReady()) {
+    opts.onProgress?.({ phase: "loading-voice" });
+    await ensureNeuralVoiceLoaded();
+  }
+  // One silence chunk is encoded once and reused for every gap.
+  const pauseChunk = encodeWavChunkBytes(new Float32Array(pauseSamples));
+  const pauseBlob = new Blob([pauseChunk.buffer as ArrayBuffer]);
+  const placeholderChunk = encodeWavChunkBytes(placeholder);
+  const placeholderBlob = new Blob([placeholderChunk.buffer as ArrayBuffer]);
+
+  const parts: Blob[] = [];
+  let totalSamples = 0;
+  let renderedItems = 0;
+  let placeholderItems = 0;
+  let done = 0;
+  for (const item of items) {
+    const audio = await renderItemSamples(item, opts);
+    let chunk: Uint8Array;
+    if (audio) {
+      renderedItems++;
+      chunk = encodeWavChunkBytes(resampleLinear(audio.samples, audio.sampleRate, sampleRate));
+    } else {
+      placeholderItems++;
+      chunk = placeholderChunk;
+    }
+    // The pause precedes every item except the first (playback's pacing).
+    if (done > 0 && pauseSamples > 0) {
+      parts.push(pauseBlob);
+      totalSamples += pauseSamples;
+    }
+    if (audio) {
+      // Each chunk owns its ArrayBuffer exactly — the blob part carries the
+      // buffer, not the typed-array view (lib.dom BlobPart typing).
+      parts.push(new Blob([chunk.buffer as ArrayBuffer]));
+    } else {
+      parts.push(placeholderBlob);
+    }
+    totalSamples += chunk.length / 2;
+    // Drop this item's float references promptly (report C: free per-item
+    // buffers as the file grows).
+    void chunk;
+    done++;
+    opts.onProgress?.({ phase: "rendering", done, total: items.length });
+    // Keep the page responsive across long queues (0 ms macrotask yield).
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+  const header = encodeWavHeader(totalSamples, sampleRate);
+  const blob = new Blob([header, ...parts], { type: "audio/wav" });
+  return {
+    blob,
+    summary: {
+      sampleRate,
+      durationSec: totalSamples / sampleRate,
+      renderedItems,
+      placeholderItems,
+    },
+  };
+}
+
 /**
  * Render the queue and download `<filename>.wav`. Returns the render summary,
  * or null on the server (no document) or when a newer export superseded this
- * one (double-click guard — only the newest click downloads).
+ * one (double-click guard — only the newest click downloads). The file is
+ * composed by the STREAMED path (renderListenQueueWavBlob) — the whole
+ * queue's samples are never materialized (owner 12-28, report C).
  */
 export async function exportListenQueueWav(
   items: AudioLoopItem[],
   opts: ListenWavOptions,
   filename = "eloqui-listen.wav",
-): Promise<ListenWavRenderResult | null> {
+): Promise<ListenWavExportResult | null> {
   if (typeof document === "undefined") return null;
   const gen = ++EXPORT_GEN;
-  const result = await renderListenQueueSamples(items, opts);
+  const { blob, summary } = await renderListenQueueWavBlob(items, opts);
   if (gen !== EXPORT_GEN) return null; // superseded — the newer click owns the download
-  downloadWav(result.samples, filename, result.sampleRate);
-  return result;
+  downloadWavBlob(blob, filename);
+  return summary;
 }
 
 /** TEST-ONLY: invalidate any in-flight export (module-level state). */
