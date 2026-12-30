@@ -32,7 +32,7 @@
  */
 
 import { filterToAlphabet, latinTextToKokoroIpa, KOKORO_PHONEME_ALPHABET } from "~/engine/neuralPhonemes";
-import { plannedVoicelessOnset, trimSpuriousVoicedOnset } from "~/engine/neuralOnset";
+import { englishVoicelessOnset, plannedVoicelessOnset, trimSpuriousVoicedOnset } from "~/engine/neuralOnset";
 import type { LatinMode } from "~/engine/ipaConverter";
 
 /** Pinned vendor versions (kokoro-js official browser usage: jsdelivr +esm). */
@@ -72,20 +72,63 @@ function cacheKey(kind: string, text: string, rate?: number): string {
   return `${kind}|${text}|${rate ?? 1}`;
 }
 
-/** Cached render when one exists; otherwise render once and remember it. */
+/** Cached render when one exists; otherwise render once and remember it.
+ *  A render already IN FLIGHT for the same key is shared (the playback core's
+ *  new preload (owner 12-28, B) can race a real render — one inference, not
+ *  two). A failed render is never cached: the next call retries. */
+const pendingRenders = new Map<string, Promise<NeuralAudio>>();
+
+/** Consecutive render failures while the model is READY. The WASM worker can
+ *  die transiently (memory pressure, a stuck proxy) — and before this counter
+ *  existed, one dead worker silently degraded EVERY following item to the
+ *  in-house synth for the rest of the session (owner 12-28, A: "sometimes
+ *  reverts to the old bad voice"). After NEURAL_REARM_AFTER_FAILURES failures
+ *  the model is torn down and re-armed: the next voice use reloads it (the
+ *  download is browser-cached, so a healthy machine is back on the neural
+ *  voice within seconds). */
+const NEURAL_REARM_AFTER_FAILURES = 3;
+let consecutiveRenderFailures = 0;
+
+function noteRenderFailure(): void {
+  if (state !== "ready") return; // availability errors (model loading) are not render failures
+  consecutiveRenderFailures++;
+  if (consecutiveRenderFailures < NEURAL_REARM_AFTER_FAILURES) return;
+  consecutiveRenderFailures = 0;
+  state = "idle";
+  tts = null;
+  loadPromise = null;
+}
+
+function noteRenderSuccess(): void {
+  consecutiveRenderFailures = 0;
+}
+
 function serveOrCompute(key: string, compute: () => Promise<NeuralAudio>): Promise<NeuralAudio> {
   const hit = neuralCache.get(key);
   if (hit) return Promise.resolve(hit);
-  return compute().then((audio) => {
-    neuralCache.delete(key); // refresh insertion order (LRU by re-insert)
-    neuralCache.set(key, audio);
-    while (neuralCache.size > NEURAL_CACHE_MAX) {
-      const oldest = neuralCache.keys().next().value;
-      if (oldest === undefined) break;
-      neuralCache.delete(oldest);
-    }
-    return audio;
-  });
+  const inFlight = pendingRenders.get(key);
+  if (inFlight) return inFlight;
+  const pending = compute()
+    .then((audio) => {
+      noteRenderSuccess();
+      neuralCache.delete(key); // refresh insertion order (LRU by re-insert)
+      neuralCache.set(key, audio);
+      while (neuralCache.size > NEURAL_CACHE_MAX) {
+        const oldest = neuralCache.keys().next().value;
+        if (oldest === undefined) break;
+        neuralCache.delete(oldest);
+      }
+      return audio;
+    })
+    .catch((err: unknown) => {
+      noteRenderFailure();
+      throw err;
+    })
+    .finally(() => {
+      pendingRenders.delete(key);
+    });
+  pendingRenders.set(key, pending);
+  return pending;
 }
 
 /** The one surface of kokoro-js this module uses (typed locally — the renderer
@@ -147,28 +190,49 @@ async function loadKokoroVoice(): Promise<KokoroVoice> {
 
 /**
  * Kick off the lazy load (dynamic import + model download) and AWAIT it.
- * Idempotent; a session that failed once stays failed until the next page load
- * (silent fallback covers the whole session). Called on first audio use —
- * never at app boot.
+ * Idempotent. Called on first audio use — never at app boot.
+ *
+ * FAILED-LOAD RETRY (owner bug 2026-12-28, reports A/D): a load that failed
+ * once used to keep the session on the fallback voices FOREVER (state
+ * "failed" was terminal until the next page load) — a hiccup on the ~92 MB
+ * download degraded the whole session to the in-house synth / browser ladder.
+ * A failed load is now re-attempted automatically, throttled to one try per
+ * cooldown and capped per session (a genuinely dead network stops after the
+ * cap; the silent fallback chain covers everything meanwhile).
  *
  * Returns a promise resolving TRUE when the voice is ready to render, FALSE
  * when the load failed or this platform cannot load it. Long-standing callers
  * ignore the result (fire-and-forget, unchanged behavior); the .wav exporter
  * awaits it so English glosses can be voiced on demand (owner 12-28).
  */
+const LOAD_RETRY_COOLDOWN_MS = 30_000;
+const LOAD_RETRY_CAP = 3;
+let lastFailedLoadAt = 0;
+let failedLoadAttempts = 0;
+
 export function ensureNeuralVoiceLoaded(): Promise<boolean> {
   if (isNeuralVoiceReady()) return Promise.resolve(true);
   if (state === "loading" && loadPromise) return loadPromise.then(() => isNeuralVoiceReady());
-  if (state !== "idle" || !neuralLoadable()) return Promise.resolve(false);
+  if (state === "failed") {
+    const cooling = Date.now() - lastFailedLoadAt < LOAD_RETRY_COOLDOWN_MS;
+    if (!neuralLoadable() || cooling || failedLoadAttempts >= LOAD_RETRY_CAP) {
+      return Promise.resolve(false);
+    }
+  } else if (state !== "idle" || !neuralLoadable()) {
+    return Promise.resolve(false);
+  }
   state = "loading";
   loadPromise = loadKokoroVoice()
     .then((voice) => {
       tts = voice;
       state = "ready";
+      failedLoadAttempts = 0;
     })
     .catch((err) => {
       tts = null;
       state = "failed";
+      lastFailedLoadAt = Date.now();
+      failedLoadAttempts++;
       console.warn("Neural voice unavailable; falling back to the in-house synth.", err);
     });
   return loadPromise.then(() => isNeuralVoiceReady());
@@ -216,12 +280,25 @@ export async function renderNeuralLatin(text: string, mode: LatinMode, rate?: nu
  * allowed by the spec where license/inventory allow; Apache-2.0, English).
  * Cached per (text, rate): the profiles repeat items, and each repeat must
  * replay the buffer, not re-run inference (bug-2, 2026-12-20).
+ *
+ * ONSET GUARD — ENGLISH (owner bug 2026-12-28, report D: "often puts a
+ * syllable at the beginning"): the same word-initial voiceless-stop defect the
+ * LATIN path guards (2026-12-24, #167) shows through the model's native
+ * English path. English has no OUR-plan phoneme plan, so the guard condition
+ * is the orthographic one (englishVoicelessOnset — first word starts with a
+ * voiceless sound); the trimmer itself and its fail-safes are exactly the
+ * Latin ones. Voiced-opening words ("the", "land", "war") are never touched.
  */
 export async function renderNeuralEnglish(text: string, rate?: number): Promise<NeuralAudio> {
   return serveOrCompute(cacheKey("en", text, rate), async () => {
     const voice = readyVoice();
     const raw = await voice.speak(text, clampSpeed(rate));
-    return toNeuralAudio(raw);
+    const audio = toNeuralAudio(raw);
+    const guarded = trimSpuriousVoicedOnset(audio.samples, audio.sampleRate, englishVoicelessOnset(text));
+    if (guarded.trimmedMs > 0) {
+      return { ...audio, samples: guarded.samples, durationSec: guarded.samples.length / audio.sampleRate };
+    }
+    return audio;
   });
 }
 
@@ -238,6 +315,15 @@ export function __setNeuralVoiceForTests(voice: KokoroVoice | null): void {
 /** TEST-ONLY: clear the render cache between tests (module-level state). */
 export function __resetNeuralCacheForTests(): void {
   neuralCache.clear();
+  pendingRenders.clear();
+}
+
+/** TEST-ONLY: reset the failure counter / load-retry bookkeeping (module-level
+ *  state) so suites start clean. */
+export function __resetNeuralFailureStateForTests(): void {
+  consecutiveRenderFailures = 0;
+  failedLoadAttempts = 0;
+  lastFailedLoadAt = 0;
 }
 
 function readyVoice(): KokoroVoice {

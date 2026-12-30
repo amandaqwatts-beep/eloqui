@@ -51,6 +51,41 @@ export function plannedVoicelessOnset(text: string, mode: LatinMode): boolean {
   return false;
 }
 
+// ── ENGLISH onset guard (owner bug 2026-12-28, report D) ────────────
+
+/**
+ * True when the FIRST English word's spelling starts with a VOICELESS sound —
+ * the guard condition for English renders. English rides the model's NATIVE
+ * path (Part-3 ruling; the Listen/Sleep glosses), where no OUR-plan phoneme
+ * plan exists — so the guard reads the orthography, which is a reliable signal
+ * for word starts:
+ *
+ *   voiceless always: p t k q f s h, c (English c is /k/ or /s/ — both
+ *     voiceless), and the digraphs ch /tʃ/, sh /ʃ/, ph /f/ (their first
+ *     letters are already in the set);
+ *   voiced exceptions, never guarded: b d g j l m n r v w y z, and the
+ *     silent-letter spellings kn-/wr-/gn- (knee, write, gnome — the first
+ *     SOUND is voiced), wh- (when — /w/ is voiced), gh- (ghost — /g/);
+ *   "th" is voiceless /θ/ EXCEPT the function words below (/ð/).
+ *
+ * Only the FIRST word decides (the reported defect is the item's opening
+ * syllable). A wrongly-voiced flag is harmless on real voiced stops, which
+ * pre-voice far under the trimmer's 40 ms floor, and every other fail-safe
+ * (burst required, 300 ms window) still applies.
+ */
+const ENGLISH_VOICED_TH: ReadonlySet<string> = new Set([
+  "the", "thee", "this", "that", "these", "those", "they", "them", "then",
+  "there", "though", "than", "thus", "their", "theirs", "thy", "thine", "thou",
+]);
+
+export function englishVoicelessOnset(text: string): boolean {
+  const firstWord = text.match(/[A-Za-z]+/)?.[0]?.toLowerCase();
+  if (!firstWord) return false;
+  if (ENGLISH_VOICED_TH.has(firstWord)) return false;
+  if (/^(kn|wr|gn|wh|gh)/.test(firstWord)) return false;
+  return /^[ptkqfshc]/.test(firstWord);
+}
+
 /** Analysis frame length. */
 const FRAME_MS = 5;
 /** Voiced leads shorter than this are ordinary pre-voicing — inaudible. */

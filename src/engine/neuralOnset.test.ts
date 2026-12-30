@@ -26,10 +26,18 @@
 export {}; // module marker — top-level await requires it
 
 import { latinTextToKokoroIpa } from "~/engine/neuralPhonemes";
-import { plannedVoicelessOnset, trimSpuriousVoicedOnset } from "~/engine/neuralOnset";
+import {
+  englishVoicelessOnset,
+  plannedVoicelessOnset,
+  trimSpuriousVoicedOnset,
+} from "~/engine/neuralOnset";
 import {
   __resetNeuralCacheForTests,
+  __resetNeuralFailureStateForTests,
   __setNeuralVoiceForTests,
+  getNeuralVoiceState,
+  isNeuralVoiceReady,
+  renderNeuralEnglish,
   renderNeuralLatin,
 } from "~/engine/neuralVoice";
 
@@ -211,6 +219,120 @@ await test("renderNeuralLatin leaves Maria alone (voiced-onset plan)", async () 
   __resetNeuralCacheForTests();
   const audio = await renderNeuralLatin("Maria", "ecclesiastical");
   expect(audio.samples.length).toBe(DIRTY.length); // untouched
+});
+
+// ── 5. The ENGLISH onset guard (owner bug 2026-12-28, report D) ──────
+
+await test("englishVoicelessOnset: voiceless spellings are guarded", () => {
+  expect(englishVoicelessOnset("team")).toBeTruthy(); // t
+  expect(englishVoicelessOnset("queen")).toBeTruthy(); // q(u) = /kw/
+  expect(englishVoicelessOnset("country")).toBeTruthy(); // c = /k/
+  expect(englishVoicelessOnset("peace")).toBeTruthy(); // p
+  expect(englishVoicelessOnset("fortune")).toBeTruthy(); // f
+  expect(englishVoicelessOnset("sea")).toBeTruthy(); // s
+  expect(englishVoicelessOnset("house")).toBeTruthy(); // h
+  expect(englishVoicelessOnset("king")).toBeTruthy(); // k
+  expect(englishVoicelessOnset("chart")).toBeTruthy(); // ch = /tʃ/
+  expect(englishVoicelessOnset("sheep")).toBeTruthy(); // sh = /ʃ/
+  expect(englishVoicelessOnset("phrase")).toBeTruthy(); // ph = /f/
+  expect(englishVoicelessOnset("city")).toBeTruthy(); // c = /s/
+});
+
+await test("englishVoicelessOnset: voiced openings are never guarded", () => {
+  expect(englishVoicelessOnset("land")).toBe(false); // l
+  expect(englishVoicelessOnset("war")).toBe(false); // w
+  expect(englishVoicelessOnset("letter")).toBe(false); // l
+  expect(englishVoicelessOnset("water")).toBe(false); // w
+  expect(englishVoicelessOnset("door")).toBe(false); // d
+  expect(englishVoicelessOnset("grass")).toBe(false); // g
+  expect(englishVoicelessOnset("bear")).toBe(false); // b
+  expect(englishVoicelessOnset("the")).toBe(false); // ð
+  expect(englishVoicelessOnset("this, that")).toBe(false); // ð
+  expect(englishVoicelessOnset("they")).toBe(false); // ð
+  expect(englishVoicelessOnset("knee")).toBe(false); // kn- → /n/
+  expect(englishVoicelessOnset("write")).toBe(false); // wr- → /r/
+  expect(englishVoicelessOnset("gnome")).toBe(false); // gn- → /n/
+  expect(englishVoicelessOnset("when")).toBe(false); // wh- → /w/
+  expect(englishVoicelessOnset("ghost")).toBe(false); // gh- → /g/
+});
+
+await test("englishVoicelessOnset: only the FIRST word decides; junk is safe", () => {
+  expect(englishVoicelessOnset("land, country")).toBe(false); // first word "land" is voiced
+  expect(englishVoicelessOnset("queen of the sea")).toBeTruthy(); // first word "queen"
+  expect(englishVoicelessOnset("")).toBe(false);
+  expect(englishVoicelessOnset("— , ;")).toBe(false);
+});
+
+await test("renderNeuralEnglish trims the spurious lead on a voiceless English start", async () => {
+  __setNeuralVoiceForTests(fakeVoice as never);
+  __resetNeuralCacheForTests();
+  const audio = await renderNeuralEnglish("team"); // t — guarded
+  expect(audio.samples.length).toBe(DIRTY.length - Math.round((SR * 180) / 1000));
+});
+
+await test("renderNeuralEnglish leaves voiced English openings alone", async () => {
+  __setNeuralVoiceForTests(fakeVoice as never);
+  __resetNeuralCacheForTests();
+  const audio = await renderNeuralEnglish("land, country"); // l — never guarded
+  expect(audio.samples.length).toBe(DIRTY.length); // untouched
+});
+
+// ── 6. Render reliability (owner 12-28, reports A/D) ─────────────────
+// One inference per key even when two renders race (the playback core's
+// preload can fire while a real render is in flight):
+await test("concurrent renders of the same key share ONE compute", async () => {
+  let calls = 0;
+  const counting = {
+    tokenize: () => ({ input_ids: [1] }),
+    idsToAudio: async () => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 20));
+      return { audio: DIRTY, sampling_rate: SR };
+    },
+    speak: async () => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 20));
+      return { audio: DIRTY, sampling_rate: SR };
+    },
+  };
+  __setNeuralVoiceForTests(counting as never);
+  __resetNeuralCacheForTests();
+  const [a, b] = await Promise.all([
+    renderNeuralEnglish("porta town"),
+    renderNeuralEnglish("porta town"),
+  ]);
+  expect(calls).toBe(1);
+  expect(a.samples.length).toBe(b.samples.length);
+});
+
+// A WASM worker that dies transiently must not poison the session: after
+// NEURAL_REARM_AFTER_FAILURES consecutive render failures the model is
+// re-armed (state "idle") so the next voice use reloads it — the fallback
+// voices cover the items meanwhile instead of the failure being permanent.
+await test("three consecutive render failures re-arm the model for a reload", async () => {
+  const broken = {
+    tokenize: () => ({ input_ids: [1] }),
+    idsToAudio: async () => {
+      throw new Error("worker died");
+    },
+    speak: async () => {
+      throw new Error("worker died");
+    },
+  };
+  __setNeuralVoiceForTests(broken as never);
+  __resetNeuralCacheForTests();
+  __resetNeuralFailureStateForTests();
+  for (let i = 0; i < 3; i++) {
+    let failed = false;
+    await renderNeuralEnglish("team").catch(() => {
+      failed = true;
+    });
+    if (!failed) throw new Error("expected the render to fail");
+  }
+  expect(getNeuralVoiceState()).toBe("idle"); // re-armed — the next use reloads
+  expect(isNeuralVoiceReady()).toBe(false);
+  __setNeuralVoiceForTests(null); // leave the module clean
+  __resetNeuralFailureStateForTests();
 });
 
 __setNeuralVoiceForTests(null); // leave the module clean for other suites

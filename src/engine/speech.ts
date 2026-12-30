@@ -155,7 +155,17 @@ function stopNeuralPlayback(): void {
  * AudioContext. Resolves `whenEnded` on the buffer's REAL end (AudioBuffer
  * SourceNode.onended). Returns null when playback is impossible (no
  * AudioContext / empty samples) — the caller falls down the chain.
+ *
+ * SUSPENDED-CONTEXT WATCHDOG (owner bug 2026-12-28, report D: "doesn't even
+ * always play"): on a SUSPENDED context a started buffer neither sounds nor
+ * ever ends (currentTime is frozen — onended never fires), so the item would
+ * hang the playback queue forever in silence. Resume is requested (the play
+ * click that started this voice is the user gesture that lets it); if the
+ * context is still suspended after a short grace period the item is resolved
+ * as ended so the queue advances instead of stalling.
  */
+const SUSPENDED_CTX_GRACE_MS = 3_000;
+
 function startBufferPlayback(
   samples: Float32Array,
   sampleRate: number,
@@ -170,7 +180,20 @@ function startBufferPlayback(
     src.buffer = buffer;
     src.connect(ctx.destination);
     const whenEnded = new Promise<void>((resolve) => {
-      src.onended = () => resolve();
+      let settled = false;
+      const settle = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+      src.onended = settle;
+      if (ctx.state === "suspended") {
+        void ctx.resume();
+        setTimeout(() => {
+          if (ctx.state === "suspended") settle();
+        }, SUSPENDED_CTX_GRACE_MS);
+      }
     });
     track(src);
     src.start();
