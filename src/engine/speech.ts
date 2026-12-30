@@ -483,6 +483,28 @@ export function startEnglishVoice(text: string, rate?: number): VoiceHandle {
 }
 
 /**
+ * PRELOAD (owner bug 2026-12-28, report B "darn laggy"): render a queue item's
+ * neural audio AHEAD of its turn. The playback core calls this for the item
+ * after the one now sounding, so the buffer is already in the render cache
+ * when its turn comes — the gap between items is the configured pause, not
+ * pause + on-demand WASM inference. BEST-EFFORT by design: a no-op unless the
+ * neural voice is already loaded (never triggers the ~92 MB load), never
+ * plays, never touches the supersede tokens or any live playback state, and
+ * failures are swallowed (the item's own start would re-render or fall back).
+ */
+export function prefetchVoice(item: SpeechItem, opts: VoiceOptions = {}): Promise<boolean> {
+  if (!isSynthEngineActive() || !isNeuralVoiceReady()) return Promise.resolve(false);
+  const render =
+    item.lang === "latin"
+      ? renderNeuralLatin(item.text, opts.mode ?? "ecclesiastical", opts.rate)
+      : renderNeuralEnglish(item.text, opts.rate);
+  return render.then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
  * Speak Latin via the mode's voice stage. Signature unchanged (text,
  * mode = "ecclesiastical", rate?) — all existing call sites compile untouched.
  */
