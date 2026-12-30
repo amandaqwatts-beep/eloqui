@@ -58,6 +58,9 @@ function expect(actual: unknown) {
     toBeGreaterThan: (expected: number) => {
       if (typeof actual !== "number" || !(actual > expected)) throw fail("toBeGreaterThan", expected);
     },
+    toBeLessThan: (expected: number) => {
+      if (typeof actual !== "number" || !(actual < expected)) throw fail("toBeLessThan", expected);
+    },
   };
 }
 
@@ -542,6 +545,46 @@ async function waitFor(cond: () => boolean, timeoutMs = 8000, step = 20) {
     expect(fake.ended.filter((s) => s.kind === "buffer").length).toBe(3);
     expect(fake.overlapViolations).toBe(0);
     expect(ctrl.getState().playing).toBe(false);
+  });
+
+  await test("PRELOAD: the next item's neural render completes while the current one still sounds", async () => {
+    // The owner's "darn laggy": without preload the gap between items is the
+    // pause PLUS an on-demand WASM inference. The core now renders the NEXT
+    // item while the current one sounds, so each turn finds its buffer cached.
+    const calls: { text: string; t: number }[] = [];
+    const voice = {
+      tokenize: (_ipa: string) => ({ input_ids: [] }),
+      idsToAudio: async () => ({ audio: new Float32Array(2400), sampling_rate: 24000 }),
+      speak: (_text: string, _speed: number) => {
+        calls.push({ text: _text, t: Date.now() });
+        return Promise.resolve({ audio: new Float32Array(2400), sampling_rate: 24000 });
+      },
+    };
+    neuralVoice.__setNeuralVoiceForTests(voice);
+    const ctrl = audioCore.createPlayback({
+      items: [
+        { text: "alpha", lang: "english" },
+        { text: "bravo", lang: "english" },
+        { text: "charlie", lang: "english" },
+      ],
+      profile: { repeatEach: 1, pauseBetweenMs: 300, rate: 1 },
+    });
+    ctrl.start();
+    await waitFor(() => !ctrl.getState().playing, 10000);
+    await wait(50);
+    // Exactly ONE render per item: each item's own turn found its buffer
+    // already cached (the preload call), so no inference ran again.
+    expect(calls.length).toBe(3);
+    const renderOf = (text: string) => calls.find((c) => c.text === text)!;
+    const bufferEnds = fake.ended.filter((s) => s.kind === "buffer");
+    expect(bufferEnds.length).toBe(3);
+    // "bravo" was rendered while "alpha" still sounded, "charlie" while
+    // "bravo" still sounded — the render happens during playback, not after.
+    expect(renderOf("bravo").t).toBeLessThan(bufferEnds[0].t);
+    expect(renderOf("charlie").t).toBeLessThan(bufferEnds[1].t);
+    expect(fake.overlapViolations).toBe(0);
+    neuralVoice.__setNeuralVoiceForTests(null);
+    neuralVoice.__resetNeuralCacheForTests();
   });
 
   await test("ENGLISH render that HANGS: the ladder takes over after the render timeout; a late render never sounds", async () => {

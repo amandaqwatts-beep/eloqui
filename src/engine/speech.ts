@@ -53,6 +53,8 @@ import {
   renderNeuralEnglish,
   renderNeuralLatin,
 } from "~/engine/neuralVoice";
+import { hasParsableLatin } from "~/engine/neuralOnset";
+import type { SpeechItem, VoiceOptions } from "~/engine/audioCore";
 
 let voices: SpeechSynthesisVoice[] | null = null;
 let listening = false;
@@ -155,7 +157,17 @@ function stopNeuralPlayback(): void {
  * AudioContext. Resolves `whenEnded` on the buffer's REAL end (AudioBuffer
  * SourceNode.onended). Returns null when playback is impossible (no
  * AudioContext / empty samples) — the caller falls down the chain.
+ *
+ * SUSPENDED-CONTEXT WATCHDOG (owner bug 2026-12-28, report D: "doesn't even
+ * always play"): on a SUSPENDED context a started buffer neither sounds nor
+ * ever ends (currentTime is frozen — onended never fires), so the item would
+ * hang the playback queue forever in silence. Resume is requested (the play
+ * click that started this voice is the user gesture that lets it); if the
+ * context is still suspended after a short grace period the item is resolved
+ * as ended so the queue advances instead of stalling.
  */
+const SUSPENDED_CTX_GRACE_MS = 3_000;
+
 function startBufferPlayback(
   samples: Float32Array,
   sampleRate: number,
@@ -170,7 +182,20 @@ function startBufferPlayback(
     src.buffer = buffer;
     src.connect(ctx.destination);
     const whenEnded = new Promise<void>((resolve) => {
-      src.onended = () => resolve();
+      let settled = false;
+      const settle = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+      src.onended = settle;
+      if (ctx.state === "suspended") {
+        void ctx.resume();
+        setTimeout(() => {
+          if (ctx.state === "suspended") settle();
+        }, SUSPENDED_CTX_GRACE_MS);
+      }
     });
     track(src);
     src.start();
@@ -296,6 +321,14 @@ export function speakOnce(text: string, opts: SpeakOnceOptions = {}): void {
  *      link serves every utterance.
  *   3. WEB-SPEECH LADDER: browser voices speak the mode-matched respelling.
  *
+ * NOT-LATIN TEXT (owner bug 2026-12-28, report A: "sometimes reverts to the
+ * old bad voice for latin"): text the OUR-planner parses NOWHERE (numbers,
+ * symbols, non-Latin scripts) has nothing for any Latin link to say; it used
+ * to fall through to the ladder speaking the raw string through the mode's
+ * ITALIAN browser voice. Unparsable text now takes the ENGLISH voice stage
+ * instead, at the top, so the neural voice (or an English ladder voice) reads
+ * it natively. (English chart labels parse as pseudo-Latin and stay here.)
+ *
  * `fallbackSpokenText` (optional): when link 3 takes over, speak THIS string
  * verbatim instead of re-transcribing `text` (vocab tables speak exactly the
  * respelling shown in the Pronunciation column; latinToSpeechText would
@@ -307,6 +340,7 @@ export function startLatinVoice(
   rate?: number,
   fallbackSpokenText?: string,
 ): VoiceHandle {
+  if (!hasParsableLatin(text, mode)) return startEnglishVoice(text, rate);
   const engineOn = isSynthEngineActive();
   if (!engineOn) return speakOnceHandle(fallbackSpokenText ?? latinToSpeechText(text, mode), { language: "latin", mode, rate });
   if (isNeuralVoiceReady()) return neuralThenFallback(
@@ -447,6 +481,28 @@ export function startEnglishVoice(text: string, rate?: number): VoiceHandle {
     ensureNeuralVoiceLoaded(); // lazy-load on first audio use
   }
   return speakOnceHandle(text, { language: "english", rate });
+}
+
+/**
+ * PRELOAD (owner bug 2026-12-28, report B "darn laggy"): render a queue item's
+ * neural audio AHEAD of its turn. The playback core calls this for the item
+ * after the one now sounding, so the buffer is already in the render cache
+ * when its turn comes — the gap between items is the configured pause, not
+ * pause + on-demand WASM inference. BEST-EFFORT by design: a no-op unless the
+ * neural voice is already loaded (never triggers the ~92 MB load), never
+ * plays, never touches the supersede tokens or any live playback state, and
+ * failures are swallowed (the item's own start would re-render or fall back).
+ */
+export function prefetchVoice(item: SpeechItem, opts: VoiceOptions = {}): Promise<boolean> {
+  if (!isSynthEngineActive() || !isNeuralVoiceReady()) return Promise.resolve(false);
+  const render =
+    item.lang === "latin"
+      ? renderNeuralLatin(item.text, opts.mode ?? "ecclesiastical", opts.rate)
+      : renderNeuralEnglish(item.text, opts.rate);
+  return render.then(
+    () => true,
+    () => false,
+  );
 }
 
 /**

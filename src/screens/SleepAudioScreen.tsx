@@ -28,7 +28,7 @@ import {
   formatWavSize,
   wavBytesForDuration,
 } from "~/engine/listenExport";
-import { isNeuralVoiceReady } from "~/engine/neuralVoice";
+import { ensureNeuralVoiceLoaded, isNeuralVoiceReady } from "~/engine/neuralVoice";
 import {
   loadSleepAudio,
   saveSleepAudio,
@@ -131,6 +131,13 @@ export default function SleepAudioScreen({
     return () => window.speechSynthesis?.removeEventListener("voiceschanged", refresh);
   }, []);
   const ios = useMemo(isIOS, []);
+  // Owner 12-28 (report A): kick the neural model's lazy load at screen open —
+  // fire-and-forget, no audio — so the neural voice is ready (browser-cached
+  // after the first download) by play time instead of the early items riding
+  // the in-house synth while ~92 MB lands on first use.
+  useEffect(() => {
+    void ensureNeuralVoiceLoaded();
+  }, []);
 
   // ── Playlist (pure engine read; deterministic per language/UTC day) ──
   const playlist = useMemo(

@@ -26,7 +26,7 @@
  * the voice stage and standard timers, so tests can install a fake environment.
  */
 
-import { startLatinVoice, startEnglishVoice, stopSpeech, type VoiceHandle } from "~/engine/speech";
+import { startLatinVoice, startEnglishVoice, stopSpeech, prefetchVoice, type VoiceHandle } from "~/engine/speech";
 import type { LatinMode } from "~/engine/ipaConverter";
 
 export type SpeechLang = "latin" | "english";
@@ -250,6 +250,19 @@ export function createPlayback(config: {
     emit();
   };
 
+  /**
+   * PRELOAD (owner bug 2026-12-28, report B "darn laggy"): while the CURRENT
+   * item sounds, the NEXT one's neural render is already computed — its turn
+   * then finds the buffer in the render cache and starts after just the
+   * configured pause, instead of pause + on-demand WASM inference. Wraps to
+   * the head only when the queue loops; best-effort and silent (speech.ts).
+   */
+  const prefetchNextItem = (index: number) => {
+    const next = index + 1 < items.length ? index + 1 : profile.loopForever ? 0 : -1;
+    if (next === -1) return;
+    void prefetchVoice(items[next], { mode: profile.pronMode, rate: profile.rate });
+  };
+
   const speakCurrent = (opts: { replay?: boolean } = {}) => {
     timer = undefined;
     if (!state.playing || state.paused || items.length === 0) return;
@@ -272,6 +285,7 @@ export function createPlayback(config: {
       if (activeHandle === handle) activeHandle = null;
       onItemEnded();
     });
+    prefetchNextItem(state.currentItemIndex);
   };
 
   return {

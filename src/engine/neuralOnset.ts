@@ -51,6 +51,41 @@ export function plannedVoicelessOnset(text: string, mode: LatinMode): boolean {
   return false;
 }
 
+// ── ENGLISH onset guard (owner bug 2026-12-28, report D) ────────────
+
+/**
+ * True when the FIRST English word's spelling starts with a VOICELESS sound —
+ * the guard condition for English renders. English rides the model's NATIVE
+ * path (Part-3 ruling; the Listen/Sleep glosses), where no OUR-plan phoneme
+ * plan exists — so the guard reads the orthography, which is a reliable signal
+ * for word starts:
+ *
+ *   voiceless always: p t k q f s h, c (English c is /k/ or /s/ — both
+ *     voiceless), and the digraphs ch /tʃ/, sh /ʃ/, ph /f/ (their first
+ *     letters are already in the set);
+ *   voiced exceptions, never guarded: b d g j l m n r v w y z, and the
+ *     silent-letter spellings kn-/wr-/gn- (knee, write, gnome — the first
+ *     SOUND is voiced), wh- (when — /w/ is voiced), gh- (ghost — /g/);
+ *   "th" is voiceless /θ/ EXCEPT the function words below (/ð/).
+ *
+ * Only the FIRST word decides (the reported defect is the item's opening
+ * syllable). A wrongly-voiced flag is harmless on real voiced stops, which
+ * pre-voice far under the trimmer's 40 ms floor, and every other fail-safe
+ * (burst required, 300 ms window) still applies.
+ */
+const ENGLISH_VOICED_TH: ReadonlySet<string> = new Set([
+  "the", "thee", "this", "that", "these", "those", "they", "them", "then",
+  "there", "though", "than", "thus", "their", "theirs", "thy", "thine", "thou",
+]);
+
+export function englishVoicelessOnset(text: string): boolean {
+  const firstWord = text.match(/[A-Za-z]+/)?.[0]?.toLowerCase();
+  if (!firstWord) return false;
+  if (ENGLISH_VOICED_TH.has(firstWord)) return false;
+  if (/^(kn|wr|gn|wh|gh)/.test(firstWord)) return false;
+  return /^[ptkqfshc]/.test(firstWord);
+}
+
 /** Analysis frame length. */
 const FRAME_MS = 5;
 /** Voiced leads shorter than this are ordinary pre-voicing — inaudible. */
@@ -128,4 +163,86 @@ export function trimSpuriousVoicedOnset(
   while (cut > 0 && classes[cut - 1] === "s") cut--;
   const cutSample = cut * frame;
   return { samples: samples.slice(cutSample), trimmedMs: Math.round((cutSample * 1000) / sampleRate) };
+}
+
+// ── EDGE-SILENCE TRIM (owner bug 2026-12-28, reports A/B) ───────────
+
+/** Trims are capped at this per edge — fail-safe, like the onset guard: a
+ *  render that is MOSTLY dead air keeps it rather than being eaten whole. */
+const MAX_EDGE_TRIM_MS = 1_200;
+/** A little head/tail is always kept so attacks are not shaved and buffers
+ *  never open/end on an exact sample edge (click guard). */
+const KEEP_HEAD_MS = 15;
+const KEEP_TAIL_MS = 40;
+
+export interface EdgeTrim {
+  /** The (possibly trimmed) samples. The SAME reference when nothing was cut. */
+  samples: Float32Array;
+  /** Milliseconds removed from the head/tail; 0 when untouched. */
+  trimmedHeadMs: number;
+  trimmedTailMs: number;
+}
+
+/**
+ * Trim the model's dead air from a render's edges. Kokoro renders carry
+ * leading and trailing silence (typically ~0.1–0.5 s per edge); between a
+ * 0.8 s configured gap that is a "takes forever between words" dead stretch
+ * the owner hears on every item. Contiguous silent frames (the SAME rms
+ * threshold the onset guard uses for "silent") are removed from each edge,
+ * capped, keeping a small head/tail floor. Pure and deterministic: byte-level
+ * sample arithmetic, asserted against synthetic waveforms.
+ *
+ * Applied to BOTH neural paths (Latin + English) in toNeuralAudio, so
+ * playback, repeats and the .wav export all get the tighter pacing.
+ */
+export function trimNeuralEdgeSilence(samples: Float32Array, sampleRate: number): EdgeTrim {
+  if (samples.length === 0) return { samples, trimmedHeadMs: 0, trimmedTailMs: 0 };
+  const frame = Math.max(1, Math.round((sampleRate * FRAME_MS) / 1000));
+  const classes = classifyFrames(samples, sampleRate);
+  const firstSound = classes.findIndex((c) => c !== "s");
+  if (firstSound === -1) return { samples, trimmedHeadMs: 0, trimmedTailMs: 0 }; // all-silence fail-safe
+  const lastSound = classes.length - 1 - [...classes].reverse().findIndex((c) => c !== "s");
+  const maxHeadFrames = Math.floor(MAX_EDGE_TRIM_MS / FRAME_MS);
+
+  const headFrames = Math.min(
+    Math.max(0, firstSound - Math.round(KEEP_HEAD_MS / FRAME_MS)),
+    maxHeadFrames,
+  );
+  const tailFrames = Math.min(
+    Math.max(0, classes.length - 1 - lastSound - Math.round(KEEP_TAIL_MS / FRAME_MS)),
+    maxHeadFrames,
+  );
+  const headCut = headFrames * frame;
+  const tailCut = tailFrames * frame;
+  if (headCut === 0 && tailCut === 0) {
+    return { samples, trimmedHeadMs: 0, trimmedTailMs: 0 };
+  }
+  const end = samples.length - tailCut;
+  const out = samples.slice(headCut, Math.max(headCut, end));
+  return {
+    samples: out,
+    trimmedHeadMs: Math.round((headCut * 1000) / sampleRate),
+    trimmedTailMs: Math.round((tailCut * 1000) / sampleRate),
+  };
+}
+
+// ── NOT-PARSABLE-LATIN GUARD (owner bug 2026-12-28, report A) ───────
+
+/**
+ * True when the OUR-planner parses at least one word of `text` — i.e. the
+ * Latin voice stage has something of its own to speak. Text it parses
+ * NOWHERE (numbers, symbols, non-Latin scripts) has nothing for the in-house
+ * synth or the Latin ladder: the synth produced nothing and the old ladder
+ * then read the raw string through the mode's Italian browser voice — one
+ * face of the "old bad voice" the owner heard "sometimes reverts". Unparsable
+ * text now takes the ENGLISH voice stage instead (the neural voice reads it
+ * natively; the ladder picks an English voice), while every parsable string —
+ * real Latin and English chart labels alike, which DO parse as pseudo-Latin
+ * and stay on the Latin stage — is untouched.
+ */
+export function hasParsableLatin(text: string, mode: LatinMode): boolean {
+  for (const plan of planLatinText(text, mode)) {
+    if (plan && plan.syllables.length > 0) return true;
+  }
+  return false;
 }

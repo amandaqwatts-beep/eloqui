@@ -10,7 +10,7 @@ import {
   formatWavSize,
   wavBytesForDuration,
 } from "~/engine/listenExport";
-import { isNeuralVoiceReady } from "~/engine/neuralVoice";
+import { ensureNeuralVoiceLoaded, isNeuralVoiceReady } from "~/engine/neuralVoice";
 import WindowFrame from "~/components/WindowFrame";
 
 interface Props {
@@ -141,6 +141,15 @@ export default function AudioPlayerScreen({
       player.stop();
     };
   }, [player]);
+  // Owner 12-28 (report A: "sometimes reverts to the old bad voice for latin"):
+  // the neural model used to start downloading only on the FIRST item's voice
+  // use, so the early items of a cold session rode the in-house synth while
+  // ~92 MB landed. Kick the load when the screen opens — fire-and-forget, no
+  // audio — so the neural voice is ready (or well on its way, browser-cached
+  // after the first download) by the time play is pressed.
+  useEffect(() => {
+    void ensureNeuralVoiceLoaded();
+  }, []);
   const current = queue.items[state.currentItemIndex];
   const cycle = queue.cycles[state.currentItemIndex] ?? 1;
   // Export estimates (owner: "offer the choice with the file-size estimate"):
