@@ -1757,6 +1757,156 @@ const check = buildGradeChecker({ date: "2026-11-22" });
   );
 }
 
+// ── OWNER BUGS 2026-12-30: correct answers were REJECTED ──────────────────
+{
+  // bug-3 (L3 incorporated): "Maria orat. nauta non orat." — the owner's
+  // literary "the sailor prays not" was REJECTED with a self-contradictory
+  // note ("prays is not the form the answer needs — pray is"). It is the
+  // canonical do-support negation with "not" placed after the verb.
+  const l3: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate this passage into English: Maria orat. nauta non orat.",
+    answer: "Mary prays. the sailor does not pray",
+    acceptableAnswers: [
+      "Mary prays. the sailor does not pray",
+      "Mary prays. sailor does not pray",
+    ],
+    explanation: '"Maria orat. nauta non orat." means "Mary prays. the sailor does not pray".',
+  };
+  (l3 as { lemmas?: string[] }).lemmas = ["orat", "maria", "orat", "nauta"];
+  const a1 = check({ exercise: l3, given: "Mary prays. The sailor prays not.", kind: "typed" });
+  ok(
+    "12-30: literary post-verbal 'not' passes the L3 card",
+    a1.tier === "accepted" && a1.correct === true,
+    [a1.tier, a1.correct],
+  );
+  ok("12-30: the L3 rejection machinery never fires", a1.reason === null, a1.reason);
+  ok(
+    "12-30: the L3 note explains the equivalence",
+    (a1.helpfulInfo ?? "").includes("does not pray"),
+    a1.helpfulInfo,
+  );
+  ok(
+    "12-30: the L3 most-correct form is still the canonical",
+    a1.mostCorrect === "Mary prays. the sailor does not pray",
+    a1.mostCorrect,
+  );
+  const a2 = check({ exercise: l3, given: "Mary prays. the sailor does not pray", kind: "typed" });
+  ok("12-30: the L3 canonical itself stays perfect", a2.tier === "perfect", a2.tier);
+  const a3 = check({ exercise: l3, given: "Mary prays. The sailor sings not.", kind: "typed" });
+  ok(
+    "12-30: a wrong post-verbal-'not' sentence is still rejected",
+    a3.tier === "rejected" && a3.correct === false,
+    [a3.tier, a3.correct],
+  );
+
+  // bug-5 (L179 quizzed): "aciēs videt" — the owner's "The battle line sees"
+  // was REJECTED with a self-contradictory note ("line is not the form the
+  // answer needs — line is; the answer drops of"). "battle line" is the
+  // compound form of the captured gloss "line of battle".
+  const acies: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: aciēs videt.",
+    answer: "the line of battle sees",
+    acceptableAnswers: ["the line of battle sees", "line of battle sees"],
+    explanation: '"aciēs videt" means "the line of battle sees".',
+  };
+  (acies as { lemmas?: string[] }).lemmas = ["videt", "acies"];
+  const b1 = check({ exercise: acies, given: "The battle line sees", kind: "typed" });
+  ok(
+    "12-30: the compound 'battle line' passes the aciēs card",
+    b1.tier === "accepted" && b1.correct === true,
+    [b1.tier, b1.correct],
+  );
+  ok("12-30: the aciēs rejection machinery never fires", b1.reason === null, b1.reason);
+  ok(
+    "12-30: the aciēs note names both forms",
+    (b1.helpfulInfo ?? "").includes("battle line") &&
+      (b1.helpfulInfo ?? "").includes("line of battle"),
+    b1.helpfulInfo,
+  );
+  const b2 = check({ exercise: acies, given: "the line of battle sees", kind: "typed" });
+  ok("12-30: the aciēs canonical itself stays perfect", b2.tier === "perfect", b2.tier);
+  // Guards: the pass is ONE contiguous block with byte-identical surroundings,
+  // and both words must be captured meanings of the card's own lemmas.
+  const b3 = check({ exercise: acies, given: "Sees the battle line", kind: "typed" });
+  ok(
+    "12-30: a verb-moved compound reorder is still rejected",
+    b3.tier === "rejected" && b3.correct === false,
+    [b3.tier, b3.correct],
+  );
+  const b4 = check({ exercise: acies, given: "The battle line", kind: "typed" });
+  ok(
+    "12-30: a compound missing the verb is still rejected",
+    b4.tier === "rejected" && b4.correct === false,
+    [b4.tier, b4.correct],
+  );
+  const aciesUnstamped: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: aciēs videt.",
+    answer: "the line of battle sees",
+    acceptableAnswers: ["the line of battle sees", "line of battle sees"],
+    explanation: '"aciēs videt" means "the line of battle sees".',
+  };
+  // No stamped lemmas → no captured words → the compound rewrite is
+  // unavailable (never invented) → the honest diff analysis runs.
+  const b5 = check({ exercise: aciesUnstamped, given: "The battle line sees", kind: "typed" });
+  ok(
+    "12-30: unstamped, the diff stays honest (drops 'of', no 'line for line' note)",
+    b5.tier === "rejected" &&
+      (b5.reason ?? "").includes("drops") &&
+      !(b5.reason ?? "").includes("is not the form"),
+    b5.reason,
+  );
+
+  // bug-4 (L179 quizzed): "rēs erat" — "Things were" was rightly REJECTED,
+  // but the reason made the owner deduce the number agreement themselves
+  // ("i had to deduce myself why res was thing here i from number agreement").
+  // The note must say WHY plainly: erat is singular, so rēs is one thing.
+  const res: GeneratedExercise = {
+    type: "fill-in-blank",
+    prompt: "Translate into English: rēs erat.",
+    answer: "the thing was",
+    acceptableAnswers: ["the thing was", "thing was"],
+    explanation: '"rēs erat" means "the thing was".',
+  };
+  (res as { lemmas?: string[] }).lemmas = ["erat", "res"];
+  const c1 = check({ exercise: res, given: "Things were", kind: "typed" });
+  ok(
+    "12-30: the plural answer stays rejected on the rēs card",
+    c1.tier === "rejected" && c1.correct === false,
+    [c1.tier, c1.correct],
+  );
+  ok(
+    "12-30: the rēs note states the number agreement plainly",
+    (c1.reason ?? "").includes("plural") &&
+      (c1.reason ?? "").includes("singular") &&
+      (c1.reason ?? "").includes("erat") &&
+      (c1.reason ?? "").includes("was"),
+    c1.reason,
+  );
+  ok(
+    "12-30: the rēs note no longer misnames the verb entry",
+    !(c1.reason ?? "").includes("captured meaning of"),
+    c1.reason,
+  );
+  ok(
+    "12-30: the rēs correction carries the stamped entries",
+    (c1.correction?.entries ?? []).some((e) => e.latin === "erat"),
+    c1.correction,
+  );
+  const c2 = check({ exercise: res, given: "the thing was", kind: "typed" });
+  ok("12-30: the rēs canonical itself stays perfect", c2.tier === "perfect", c2.tier);
+  const c3 = check({ exercise: res, given: "the thing were", kind: "typed" });
+  ok(
+    "12-30: a be-form-only number slip states the verb plainly",
+    c3.tier === "rejected" &&
+      (c3.reason ?? "").includes("plural") &&
+      (c3.reason ?? "").includes("was"),
+    c3.reason,
+  );
+}
+
 // ── Summary ───────────────────────────────────────────────────────────────
 console.log(`answerGrades.test: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

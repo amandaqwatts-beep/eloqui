@@ -23,6 +23,7 @@ import {
   checkFillInBlank,
   isCopularPermutation,
   isEnglishAnswerPrompt,
+  reorderEnglishNegation,
   stripEnglishArticles,
 } from "~/engine/answers";
 import {
@@ -267,6 +268,52 @@ function ok(name: string, cond: boolean, detail?: unknown) {
   ok(
     "no generated translation/passage carries a double article",
     clean,
+  );
+}
+
+// ── Owner bug 2026-12-30: literary post-verbal "not" ──────────────────────
+// L3 incorporated: "Maria orat. nauta non orat." → the owner's "the sailor
+// prays not" is the canonical do-support negation ("the sailor does not
+// pray") — the rewrite lives here so every grading path shares it.
+{
+  ok(
+    "12-30: negation rewrite prays not → does not pray",
+    reorderEnglishNegation("The sailor prays not.") === "the sailor does not pray",
+    reorderEnglishNegation("The sailor prays not."),
+  );
+  ok(
+    "12-30: negation rewrite leaves do-support unchanged",
+    reorderEnglishNegation("the sailor does not pray") ===
+      "the sailor does not pray",
+    reorderEnglishNegation("the sailor does not pray"),
+  );
+  ok(
+    "12-30: negation rewrite leaves copular not unchanged",
+    reorderEnglishNegation("the sailor was not there") ===
+      "the sailor was not there",
+    reorderEnglishNegation("the sailor was not there"),
+  );
+  ok(
+    "12-30: negation rewrite handles -es verbs",
+    reorderEnglishNegation("she goes not") === "she does not go",
+    reorderEnglishNegation("she goes not"),
+  );
+  ok(
+    "12-30: negation rewrite leaves pronouns standing",
+    reorderEnglishNegation("this not") === "this not",
+    reorderEnglishNegation("this not"),
+  );
+  ok(
+    "12-30: checkFillInBlank accepts the literary negation",
+    checkFillInBlank("The sailor prays not.", "the sailor does not pray", [], {
+      isEnglish: true,
+    }),
+  );
+  ok(
+    "12-30: checkFillInBlank still rejects a different verb",
+    !checkFillInBlank("The sailor sings not.", "the sailor does not pray", [], {
+      isEnglish: true,
+    }),
   );
 }
 
