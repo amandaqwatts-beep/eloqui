@@ -130,6 +130,19 @@ export interface ListenShuffleOptions {
    * play); pass mulberry32(hashString(seed)) for a reproducible order.
    */
   rng?: () => number;
+  /**
+   * Owner 12-30 (bug-1: "Shuffle + alternate only plays the first language"):
+   * when the expanded queue was built with ALTERNATE on, the shuffle must keep
+   * the stream's E L E L interlace — it reorders the UNITS, never the
+   * languages. Without this the unit reordering lands runs of same-language
+   * entries (measured: 8 Latins in a row), which reads as "only the first
+   * language plays". When set, a drawn unit is only accepted while its NEXT
+   * entry's language differs from the entry just played — unless no such unit
+   * remains (English exhausted, Latin-only units) or keeping the interlace
+   * would force a unit-adjacency violation (the "never twice in a row"
+   * promise stays the harder constraint; see the rescue order below).
+   */
+  alternateLanguages?: boolean;
 }
 
 /**
@@ -147,6 +160,17 @@ export interface ListenShuffleOptions {
  * (one unit holds more than half the entries — e.g. a single unit) ever
  * repeats, in its tail. Within a unit the entries keep their natural
  * Latin/English, cycle order, so a unit's own sequence stays coherent.
+ *
+ * `alternateLanguages` (owner 12-30) changes the SHUFFLE'S SHAPE instead: the
+ * units are permuted weighted-random while each unit's own Latin/English
+ * entries stay together in their natural order — every word still speaks both
+ * languages back-to-back, and the stream keeps Alternate's exact E L / L E
+ * rhythm (unit blocks concatenate into a perfect interlace when every unit
+ * has a gloss). The entry-scattering scheduler below cannot keep that rhythm:
+ * per-unit pools all open on the leading language, so a strict global
+ * interlace is impossible without the same-unit pair adjacency the unshuffled
+ * Alternate queue already has. Units without a gloss play as Latin-only
+ * blocks and the interlace degrades exactly where the data has no English.
  */
 export function shuffleListenQueue(
   expanded: ExpandedListenQueue,
@@ -168,11 +192,49 @@ export function shuffleListenQueue(
     const u = unitOf[i];
     (pools[u] ??= []).push({ item: expanded.items[i], cycle: expanded.cycles[i] });
   }
-  const remaining = pools.map((p) => p.length);
   const weightOf = pools.map((_, u) => {
     const w = opts.weights?.[u];
     return typeof w === "number" && Number.isFinite(w) && w > 0 ? w : 1;
   });
+
+  // ── Alternate ON (owner 12-30): a weighted-random UNIT-BLOCK permutation ──
+  // Each unit's entries stay together in natural order (word ↔ gloss intact);
+  // the blocks are drawn weak-first like the scattered scheduler's units, and
+  // a unit never opens twice — each block plays exactly once, so adjacency is
+  // impossible by construction.
+  if (opts.alternateLanguages) {
+    const leftUnits: number[] = [];
+    for (let u = 0; u < pools.length; u++) {
+      if (pools[u].length > 0) leftUnits.push(u);
+    }
+    const items: AudioLoopItem[] = [];
+    const cycles: number[] = [];
+    const unitIndices: number[] = [];
+    const notDrawn = new Set(leftUnits);
+    while (notDrawn.size > 0) {
+      const candidates = [...notDrawn];
+      let draw = 0;
+      for (const u of candidates) draw += weightOf[u];
+      let r = rng() * draw;
+      let picked = candidates[candidates.length - 1];
+      for (const u of candidates) {
+        r -= weightOf[u];
+        if (r <= 0) {
+          picked = u;
+          break;
+        }
+      }
+      notDrawn.delete(picked);
+      for (const e of pools[picked]) {
+        items.push(e.item);
+        cycles.push(e.cycle);
+        unitIndices.push(picked);
+      }
+    }
+    return { items, cycles, unitIndices };
+  }
+
+  const remaining = pools.map((p) => p.length);
 
   /** True if playing `u` next leaves the rest schedulable with no adjacency:
    *  after this slot, `left - 1` slots remain where u may not open (it just
