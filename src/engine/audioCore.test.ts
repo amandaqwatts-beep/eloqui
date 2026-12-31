@@ -615,6 +615,10 @@ async function waitFor(cond: () => boolean, timeoutMs = 8000, step = 20) {
     expect(fake.started.some((s) => s.kind === "utterance" && s.text === "the gate")).toBe(true);
     expect(fake.ended.some((s) => s.kind === "utterance" && s.text === "the gate")).toBe(true);
     expect(fake.canceledBeforeStart).toEqual([]);
+    // Never leak the stub into later test files (listenExport runs after this
+    // in a full `bun test` run and renders Latin through whatever is set here).
+    neuralVoice.__setNeuralVoiceForTests(null);
+    neuralVoice.__resetNeuralCacheForTests();
   });
 // (was afterAll)
 (globalThis as Record<string, unknown>).window = realWindow;
