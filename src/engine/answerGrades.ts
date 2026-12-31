@@ -74,6 +74,7 @@ import {
   isCopularPermutation,
   isEnglishAnswerPrompt,
   normalizeAnswer,
+  reorderEnglishNegation,
   stripEnglishArticles,
 } from "~/engine/answers";
 import type { Lesson } from "~/data/latinLessons";
@@ -416,6 +417,71 @@ function capturedSentencePass(
   }
   if (swaps.length === 0 || swaps.length > 3) return null;
   return `Also correct — ${swaps.join("; ")}.`;
+}
+
+// ── Compound noun-phrase acceptance (owner bug 2026-12-30) ────────────────
+// L179 quizzed ("aciēs videt" → canonical "the line of battle sees"): the
+// owner's "the battle line sees" is the same noun phrase — English builds the
+// compound ("battle line") and the of-periphrasis ("line of battle") alike.
+// The word-count-changing rewrite is accepted ONLY as ONE contiguous block at
+// the same sentence position with byte-identical surroundings (the verb and
+// the rest of the sentence never move), and every moved word must be a
+// captured word of the exercise's own stamped lemmas — never invented.
+
+/** True when a token can carry meaning in a compound block: not a stopword,
+ *  not an article, at least two letters. */
+function compoundWord(t: string): boolean {
+  return t.length >= 2 && !/^(?:of|the|a|an|to|and|or|not)$/.test(t);
+}
+
+/** The compound pass: null (no verdict) unless the whole difference between
+ *  the canonical and the typed answer is ONE contiguous "A of B" ↔ "B A"
+ *  block swap, both content words captured meanings of the exercise's own
+ *  stamped lemmas, with the surroundings byte-identical. One block, both
+ *  directions — deterministic and pure. */
+function capturedCompoundPass(
+  given: string,
+  canonical: string,
+  ex: GeneratedExercise,
+): string | null {
+  const stamped = (ex as { lemmas?: unknown }).lemmas;
+  if (!Array.isArray(stamped) || stamped.length === 0) return null;
+  const map = capturedGlossMap();
+  const sets = entryWordSet(
+    stamped
+      .filter((l): l is string => typeof l === "string")
+      .flatMap((l) => map.get(normKey(l))?.glosses ?? []),
+  );
+  if (sets.size === 0) return null;
+  const ct = sentenceTokens(canonical);
+  const gt = sentenceTokens(given);
+  if (ct.length < 3 || gt.length < 2) return null;
+
+  // Canonical carries the of-periphrasis: "line of battle" → "battle line".
+  for (let i = 0; i + 2 < ct.length; i++) {
+    if (ct[i + 1] !== "of") continue;
+    const a = ct[i];
+    const b = ct[i + 2];
+    if (!compoundWord(a) || !compoundWord(b)) continue;
+    if (!sets.has(a) || !sets.has(b)) continue; // never invented
+    const variant = [...ct.slice(0, i), b, a, ...ct.slice(i + 3)].join(" ");
+    if (gt.join(" ") === variant) {
+      return `Also correct — "the ${b} ${a}" is the compound form of the entry's "${a} of ${b}".`;
+    }
+  }
+
+  // Canonical carries the compound: "battle line" → "line of battle".
+  for (let i = 0; i + 1 < ct.length; i++) {
+    const a = ct[i];
+    const b = ct[i + 1];
+    if (!compoundWord(a) || !compoundWord(b)) continue;
+    if (!sets.has(a) || !sets.has(b)) continue; // never invented
+    const variant = [...ct.slice(0, i), a, "of", b, ...ct.slice(i + 2)].join(" ");
+    if (gt.join(" ") === variant) {
+      return `Also correct — "the ${a} of ${b}" reads as the compound "the ${a} ${b}" (the entry's own words).`;
+    }
+  }
+  return null;
 }
 
 /** The L→E direction of a generated exercise, read off its own prompt (the
@@ -1604,6 +1670,104 @@ function multisetMinus(a: string[], b: string[]): string[] {
   return out;
 }
 
+// ── Number agreement, stated plainly (owner bug 2026-12-30) ───────────────
+// "rēs erat" → the owner typed "Things were". The rejection was right, but
+// the per-word form notes left the owner deducing WHY themselves ("i had to
+// deduce myself why res was thing here i from number agreement"). When the
+// whole difference is NUMBER — a be/verb form pair (was/were, is/are …) plus
+// same-stem words where one side carries the plural -s — the reason says the
+// agreement plainly: the Latin verb fixes the sentence's number, and every
+// English word agrees with it.
+
+/** English singular|plural form pairs the number note reads. */
+const ENGLISH_NUMBER_FORMS = new Set([
+  "was|were", "is|are", "am|are", "has|have", "does|do",
+]);
+
+function isEnglishBeFormPair(a: string, b: string): boolean {
+  return (
+    ENGLISH_NUMBER_FORMS.has(`${a}|${b}`) || ENGLISH_NUMBER_FORMS.has(`${b}|${a}`)
+  );
+}
+
+/** The number direction of one differing position — "canon-sg" when the
+ *  canonical carries the SINGULAR form (the answer went plural), "canon-pl"
+ *  the mirror. The suffix rule reads noun plurals (thing/things); it only
+ *  ever decides inside the merged note, which never fires without a
+ *  be-form pair beside it. */
+function englishNumberPairDirection(
+  ct: string,
+  gt: string,
+): "canon-sg" | "canon-pl" | null {
+  if (isEnglishBeFormPair(ct, gt)) {
+    return ENGLISH_NUMBER_FORMS.has(`${ct}|${gt}`) ? "canon-sg" : "canon-pl";
+  }
+  if (gt === ct + "s" || gt === ct + "es") return "canon-sg";
+  if (ct === gt + "s" || ct === gt + "es") return "canon-pl";
+  return null;
+}
+
+/** The captured entry (display form) behind an English gloss word among the
+ *  exercise's own stamped lemmas — the "rēs" / "erat" names the number note
+ *  cites. Null when no stamped entry carries the word (never invented). */
+function latinEntryForEnglishWord(
+  ex: GeneratedExercise,
+  word: string,
+): string | null {
+  const map = capturedGlossMap();
+  for (const l of stampedLemmas(ex)) {
+    if (typeof l !== "string") continue;
+    const e = map.get(normKey(l));
+    if (e && entryWordSet(e.glosses).has(word)) return e.display;
+  }
+  return null;
+}
+
+/** The plain number-agreement reason, or null (the per-position analysis
+ *  runs): every differing position must be a number pair with ONE direction,
+ *  exactly one be/verb pair and at most one more pair beside it. */
+function numberAgreementNote(
+  ex: GeneratedExercise,
+  canonical: string,
+  ct: string[],
+  gt: string[],
+): string | null {
+  const diffs: number[] = [];
+  for (let i = 0; i < ct.length; i++) if (ct[i] !== gt[i]) diffs.push(i);
+  if (diffs.length < 2) return null;
+  let dir: "canon-sg" | "canon-pl" | null = null;
+  let beIdx = -1;
+  let nounIdx = -1;
+  for (const i of diffs) {
+    const d = englishNumberPairDirection(ct[i], gt[i]);
+    if (!d) return null;
+    if (dir && dir !== d) return null; // mixed directions — not one agreement
+    dir = d;
+    if (isEnglishBeFormPair(ct[i], gt[i])) {
+      if (beIdx >= 0) return null; // more than one verb pair
+      beIdx = i;
+    } else if (nounIdx < 0) {
+      nounIdx = i;
+    } else {
+      return null; // more than one other pair — keep the per-word notes
+    }
+  }
+  if (beIdx < 0) return null;
+  const latinVerb = latinEntryForEnglishWord(ex, ct[beIdx]) ?? "the Latin verb";
+  const nounDisplay = nounIdx >= 0 ? latinEntryForEnglishWord(ex, ct[nounIdx]) : null;
+  const nounClause =
+    nounDisplay && nounIdx >= 0
+      ? dir === "canon-sg"
+        ? `, so ${nounDisplay} is one ${ct[nounIdx]}`
+        : `, so ${nounDisplay} is many ${ct[nounIdx]}`
+      : "";
+  const givenDiff = diffs.map((i) => gt[i]).join(" ");
+  if (dir === "canon-sg") {
+    return `"${givenDiff}" is plural, but the Latin sentence is singular — the verb ${latinVerb} is the singular "${ct[beIdx]}"${nounClause}. The English must agree: "${canonical}", not "${givenDiff}".`;
+  }
+  return `"${givenDiff}" is singular, but the Latin sentence is plural — the verb ${latinVerb} is the plural "${ct[beIdx]}"${nounClause}. The English must agree: "${canonical}", not "${givenDiff}".`;
+}
+
 /** The stated reason + full correction apparatus for one rejection — the
  *  EXTENSION-2 articulation pass. Deterministic and captured-only; null when
  *  NO captured-reason path can articulate the difference (the verdict then
@@ -1729,16 +1893,26 @@ function rejectionAnalysis(
       const quoteList = (words: string[]) =>
       words.slice(0, 4).map((w) => `"${w}"`).join(", ") +
       (words.length > 4 ? " …" : "");
-    // Same-stem pairs: the word is present, only its FORM is wrong.
+    // Byte-identical leftovers first (owner bug 2026-12-30): the LCS greedy
+    // cursor can leave a word the answer CARRIES in `dropped` while the same
+    // word lands in `added` (its other occurrence matched instead) — pairing
+    // those silently kills the self-contradictory ""x" is not the form the
+    // answer needs here — "x" is" note. Same-stem pairs after that: the word
+    // is present, only its FORM is wrong.
     const residualD: string[] = [];
     const residualA: string[] = [];
     const consumedA = new Set<number>();
     for (const d of dropped) {
-      const ai = added.findIndex((a, k) => !consumedA.has(k) && sameStem(d, a));
+      let ai = added.findIndex((a, k) => !consumedA.has(k) && a === d);
+      if (ai < 0) {
+        ai = added.findIndex((a, k) => !consumedA.has(k) && sameStem(d, a));
+        if (ai >= 0) {
+          notes.push(`"${added[ai]}" is not the form the answer needs here — "${d}" is.`);
+          addEntry(idx.latin.get(normKey(d)) ?? idx.latin.get(normKey(added[ai])));
+        }
+      }
       if (ai >= 0) {
         consumedA.add(ai);
-        notes.push(`"${added[ai]}" is not the form the answer needs here — "${d}" is.`);
-        addEntry(idx.latin.get(normKey(d)) ?? idx.latin.get(normKey(added[ai])));
       } else {
         residualD.push(d);
       }
@@ -1791,8 +1965,30 @@ function rejectionAnalysis(
         `"${gLeft.join('", "')}" is a form of the verb sum, but not the form this sentence needs — "${cLeft.join('", "')}" is.`,
       );
     } else {
-      for (let i = 0; i < ct.length; i++) {
+      // OWNER BUG 2026-12-30: the number-agreement pattern is stated PLAINLY
+      // (the verb fixes the sentence's number; every English word agrees) in
+      // place of the per-word form notes, which made the owner deduce the
+      // agreement themselves.
+      const numberNote = english
+        ? numberAgreementNote(ex, canonical, ct, gt)
+        : null;
+      if (numberNote) {
+        notes.push(numberNote);
+        entriesForStamps();
+      }
+      for (let i = 0; !numberNote && i < ct.length; i++) {
         if (ct[i] === gt[i]) continue;
+        // English be/verb form pairs (was/were, is/are …): the number is the
+        // mistake, and the note says so.
+        const numDir = english ? englishNumberPairDirection(ct[i], gt[i]) : null;
+        if (numDir && isEnglishBeFormPair(ct[i], gt[i])) {
+          notes.push(
+            numDir === "canon-sg"
+              ? `"${gt[i]}" is the plural form — the Latin sentence is singular, so the English verb is "${ct[i]}".`
+              : `"${gt[i]}" is the singular form — the Latin sentence is plural, so the English verb is "${ct[i]}".`,
+          );
+          continue;
+        }
         if (COPULA_FORMS.has(ct[i]) && COPULA_FORMS.has(gt[i])) {
           notes.push(
             `"${gt[i]}" is a form of the verb sum, but not the form this sentence needs — "${ct[i]}" is.`,
@@ -2000,6 +2196,29 @@ function matchAnswer(
     const wordNote = capturedSentencePass(given, canonical, ex);
     if (wordNote) {
       return { tier: "accepted", note: wordNote };
+    }
+
+    // OWNER BUG 2026-12-30 (L3 incorporated): literary post-verbal "not" —
+    // "the sailor prays not" — is the canonical do-support negation ("does
+    // not pray"). Pure grammar rewrite (answers.ts, both sides); the ACCEPTED
+    // tier still shows the canonical as the most-correct form.
+    if (
+      englishKey(given) !== englishKey(canonical) &&
+      englishKey(reorderEnglishNegation(given)) ===
+        englishKey(reorderEnglishNegation(canonical))
+    ) {
+      return {
+        tier: "accepted",
+        note: `Also correct — literary English places "not" after the verb ("prays not" = "does not pray"); the plain form: ${canonical}.`,
+      };
+    }
+
+    // OWNER BUG 2026-12-30 (L179 quizzed): "the battle line sees" is the
+    // canonical "the line of battle sees" — English builds the compound and
+    // the of-periphrasis alike, out of the entry's own captured words.
+    const compoundNote = capturedCompoundPass(given, canonical, ex);
+    if (compoundNote) {
+      return { tier: "accepted", note: compoundNote };
     }
   }
 

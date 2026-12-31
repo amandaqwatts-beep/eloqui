@@ -57,6 +57,63 @@ export function isEnglishAnswerPrompt(prompt: string): boolean {
   return /into English|English meaning|what does/i.test(prompt ?? "");
 }
 
+// ── Owner bug 2026-12-30: literary post-verbal "not" ───────────────────────
+// L3 incorporated ("Maria orat. nauta non orat." → canonical "the sailor does
+// not pray"): the owner's "the sailor prays not" is literary English for the
+// very same negation — post-verbal "not" and do-support say one thing. The
+// rewrite lives HERE so every grading path shares it (the graded matcher in
+// answerGrades.ts and the legacy checkFillInBlank below).
+
+/** Words that never carry the post-verbal "not" rewrite: auxiliaries and
+ *  copulas already stand beside "not" as-is ("does not pray" stays; "was not"
+ *  stays). Everything else that ends in a consonant + s is a finite verb. */
+const NEGATION_REWRITE_EXCLUDE = new Set([
+  "does", "do", "did", "done", "is", "are", "was", "were", "am", "be", "been",
+  "being", "has", "have", "had", "can", "could", "will", "would", "shall",
+  "should", "may", "might", "must", "not", "this", "that", "its", "his",
+  "hers", "as", "us",
+]);
+
+/** The verb base behind a finite -s/-es form: prays → pray, goes → go,
+ *  carries → carry, watches → watch (the same rules as englishVerbLemma). */
+function finiteVerbBase(tok: string): string {
+  if (tok.endsWith("ies") && tok.length > 3) return tok.slice(0, -3) + "y";
+  if (/(?:ses|shes|ches|xes|zes|oes)$/.test(tok)) return tok.slice(0, -2);
+  return tok.slice(0, -1);
+}
+
+/**
+ * OWNER BUG 2026-12-30 (L3 incorporated): rewrite literary post-verbal "not"
+ * into the canonical do-support negation — "the sailor prays not" reads as
+ * "the sailor does not pray". Deterministic and pure: each "<finite verb -s>
+ * not" pair becomes "does not <verb base>"; auxiliaries, copulas and
+ * pronouns are excluded (their "not" is already canonical). Normalized
+ * (lowercase, punctuation-stripped) in, normalized out. No match → unchanged.
+ */
+export function reorderEnglishNegation(s: string): string {
+  const toks = normalizeAnswer(s)
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const out: string[] = [];
+  for (const tok of toks) {
+    const prev = out[out.length - 1];
+    if (
+      tok === "not" &&
+      prev &&
+      prev.length > 2 &&
+      prev.endsWith("s") &&
+      !NEGATION_REWRITE_EXCLUDE.has(prev)
+    ) {
+      out.pop();
+      out.push("does", "not", finiteVerbBase(prev));
+      continue;
+    }
+    out.push(tok);
+  }
+  return out.join(" ");
+}
+
 /** Finite indicative forms of the copula sum/esse — normalized (macron-less,
  *  lowercase). A sentence carrying exactly ONE of these is copular, and Latin
  *  word order is free in copular sentences (both noun phrases nominative).
@@ -142,11 +199,25 @@ export function checkFillInBlank(
   }
   // English answers: articles never decide the verdict — both sides compared
   // with the articles stripped ("the consul" ≡ "consul" ≡ "a consul").
+  // OWNER BUG 2026-12-30: literary post-verbal "not" ("the sailor prays not")
+  // is the canonical do-support negation ("the sailor does not pray") — the
+  // rewrite is grammar, applied to both sides.
   if (opts?.isEnglish) {
     const given = stripEnglishArticles(input);
-    return (
+    if (
       stripEnglishArticles(answer) === given ||
       acceptableAnswers.some((a) => stripEnglishArticles(a) === given)
+    ) {
+      return true;
+    }
+    return (
+      reorderEnglishNegation(stripEnglishArticles(answer)) ===
+        reorderEnglishNegation(given) ||
+      acceptableAnswers.some(
+        (a) =>
+          reorderEnglishNegation(stripEnglishArticles(a)) ===
+          reorderEnglishNegation(given),
+      )
     );
   }
   // Latin answers: copular word order is free — a token permutation of the
