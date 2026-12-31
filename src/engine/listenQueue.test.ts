@@ -237,6 +237,154 @@ const skewQ = shuffleListenQueue(
 );
 check("skewed feasible queue interleaves without adjacency", skewQ.unitIndices.every((u, i) => i === 0 || u !== skewQ.unitIndices[i - 1]), JSON.stringify(skewQ.unitIndices));
 
+// ── Owner 12-30: Shuffle + Alternate speaks both languages every time ───
+// bug-1798656834499-1: the entry-scattering shuffle reordered ACROSS units, so
+// the alternate queue's per-unit L E interlace broke into same-language runs
+// (measured: 8 Latins in a row) — "only plays the first language". With
+// `alternateLanguages` the shuffle permutes the UNIT BLOCKS instead: each
+// word keeps its Latin/English pair together and the stream stays a perfect
+// interlace.
+
+const altUnits: ListenUnit[] = Array.from({ length: 10 }, (_, u) => ({
+  latin: `w${u}`,
+  english: `e${u}`,
+}));
+const altQ = expandListenQueue(altUnits, { repeatEach: 3, alternateEnglishLatin: true });
+const altSh = shuffleListenQueue(altQ, { alternateLanguages: true, rng: mulberry32(hashString("alt-1")) });
+
+check(
+  "shuffle+alternate keeps every entry (multiset text:lang:cycle)",
+  JSON.stringify(entrySig(altSh).slice().sort()) === JSON.stringify(entrySig(altQ).slice().sort()),
+);
+
+let altClean = true;
+for (let i = 1; i < altSh.items.length; i++) {
+  if (altSh.items[i].language === altSh.items[i - 1].language) altClean = false;
+}
+check("shuffle+alternate stream alternates languages with no exceptions", altClean);
+
+// Pair integrity: each block is one unit's full run of entries in natural
+// order — no unit's entries are scattered across the stream.
+function blocksSplit(q: { unitIndices: number[] }): number {
+  let splits = 0;
+  let i = 0;
+  while (i < q.unitIndices.length) {
+    let j = i;
+    while (j < q.unitIndices.length && q.unitIndices[j] === q.unitIndices[i]) j++;
+    const u = q.unitIndices[i];
+    for (let k = j; k < q.unitIndices.length; k++) {
+      if (q.unitIndices[k] === u) splits++;
+    }
+    i = j;
+  }
+  return splits;
+}
+check("each word's Latin/English pair stays together (no split blocks)", blocksSplit(altSh) === 0);
+check(
+  "shuffle+alternate cycles stay parallel",
+  altSh.items.length === altSh.cycles.length && altSh.cycles.length === altSh.unitIndices.length,
+);
+// The order IS shuffled: the unit sequence differs from the natural order.
+const natOrder = altQ.unitIndices.filter((u, i) => i === 0 || u !== altQ.unitIndices[i - 1]).join(",");
+const shOrder = altSh.unitIndices.filter((u, i) => i === 0 || u !== altSh.unitIndices[i - 1]).join(",");
+check("shuffle+alternate still changes the word order", shOrder !== natOrder, `${shOrder} vs ${natOrder}`);
+const altShSame = shuffleListenQueue(altQ, { alternateLanguages: true, rng: mulberry32(hashString("alt-1")) });
+const altShDiff = shuffleListenQueue(altQ, { alternateLanguages: true, rng: mulberry32(hashString("alt-2")) });
+check("same seed reproduces the block order", JSON.stringify(altSh.items) === JSON.stringify(altShSame.items));
+check("a different seed re-rolls the block order", JSON.stringify(altSh.items) !== JSON.stringify(altShDiff.items));
+
+// English-first alternate blocks open on English: the stream runs E L E L …
+const altE = expandListenQueue(altUnits, {
+  repeatEach: 2,
+  alternateEnglishLatin: true,
+  englishFirst: true,
+});
+const altESh = shuffleListenQueue(altE, { alternateLanguages: true, rng: mulberry32(hashString("alt-e")) });
+check(
+  "english-first shuffle opens on English and alternates",
+  altESh.items[0].language === "english" &&
+    altESh.items.every((it, i) => i === 0 || it.language !== altESh.items[i - 1].language),
+  altESh.items.slice(0, 6).map((i) => `${i.text}:${i.language[0]}`).join(" "),
+);
+
+// Weak units first: a heavily-missed unit's block leads on average.
+let weakMean = 0;
+let blockPlainMean = 0;
+const RUNS = 40;
+for (let s = 0; s < RUNS; s++) {
+  const q = shuffleListenQueue(altQ, {
+    alternateLanguages: true,
+    weights: altUnits.map((_, u) => (u === 0 ? 5 : 1)),
+    rng: mulberry32(hashString(`block-w-${s}`)),
+  });
+  let sum0 = 0;
+  let sumAll = 0;
+  for (let i = 0; i < q.unitIndices.length; i++) {
+    sumAll += i;
+    if (q.unitIndices[i] === 0) sum0 += i;
+  }
+  weakMean += sum0 / 10; // unit 0: 10 entries (3 cycles × L+E … 6+ repeat tail)
+  blockPlainMean += sumAll / q.unitIndices.length;
+}
+check(
+  "shuffle+alternate surfaces missed words earlier (mean position below queue mean)",
+  weakMean / RUNS < blockPlainMean / RUNS,
+  `weak ${(weakMean / RUNS).toFixed(2)} vs plain ${(blockPlainMean / RUNS).toFixed(2)}`,
+);
+
+// A word without a gloss plays as a Latin-only block — the interlace degrades
+// exactly there, never dropping a language the data has.
+const mixedUnits: ListenUnit[] = [
+  { latin: "porta", english: "gate" },
+  { latin: "sailor" },
+  { latin: "ansa", english: "handle" },
+];
+const mixedAlt = expandListenQueue(mixedUnits, { repeatEach: 2, alternateEnglishLatin: true });
+const mixedSh = shuffleListenQueue(mixedAlt, { alternateLanguages: true, rng: mulberry32(hashString("alt-m")) });
+check(
+  "gloss-less unit plays as its own Latin block (both languages still present)",
+  JSON.stringify(entrySig(mixedSh).slice().sort()) === JSON.stringify(entrySig(mixedAlt).slice().sort()),
+  entrySig(mixedSh).join(" "),
+);
+check("gloss-less unit's block stays contiguous", blocksSplit(mixedSh) === 0);
+
+// A single unit's alternate queue is unchanged by the block permutation.
+const altSolo = expandListenQueue([WORD], { repeatEach: 3, alternateEnglishLatin: true });
+const altSoloSh = shuffleListenQueue(altSolo, { alternateLanguages: true, rng: mulberry32(hashString("alt-s")) });
+check("single-unit alternate queue keeps its order", JSON.stringify(altSoloSh.items) === JSON.stringify(altSolo.items));
+
+// Across many seeds and shapes the alternation never breaks when every unit
+// has a gloss, and the entry multiset is always preserved.
+let stressRun = 0;
+let stressMulti = 0;
+for (let s = 0; s < 60; s++) {
+  const rng = mulberry32(hashString(`alt-stress-${s}`));
+  const unitCount = 1 + Math.floor(rng() * 8);
+  const unitsStress: ListenUnit[] = Array.from({ length: unitCount }, (_, u) => ({
+    latin: `u${u}`,
+    english: `e${u}`,
+  }));
+  const q = expandListenQueue(unitsStress, { repeatEach: 1 + Math.floor(rng() * 4), alternateEnglishLatin: true });
+  const sh = shuffleListenQueue(q, {
+    alternateLanguages: true,
+    weights: unitsStress.map(() => 1 + Math.floor(rng() * 4)),
+    rng: mulberry32(hashString(`alt-stress-run-${s}`)),
+  });
+  if (
+    JSON.stringify(entrySig(sh).slice().sort()) !== JSON.stringify(entrySig(q).slice().sort())
+  ) {
+    stressMulti++;
+  }
+  for (let i = 1; i < sh.items.length; i++) {
+    if (sh.items[i].language === sh.items[i - 1].language) stressRun++;
+  }
+}
+check(
+  "alternation holds across 60 weighted shapes with full glosses",
+  stressRun === 0 && stressMulti === 0,
+  `${stressRun} interlace breaks, ${stressMulti} multiset breaks`,
+);
+
 // ── Summary ─────────────────────────────────────────────────────────────
 console.log(`listenQueue.test: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

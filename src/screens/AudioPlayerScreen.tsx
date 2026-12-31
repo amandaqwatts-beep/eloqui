@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lesson } from "~/data/latinLessons";
 import { createAudioLoop, type AudioLoopState } from "~/engine/audioPlayer";
 import { expandListenQueue, listenShuffleWeights, shuffleListenQueue, type ListenUnit } from "~/engine/listenQueue";
@@ -120,8 +120,15 @@ export default function AudioPlayerScreen({
     [shuffle, units],
   );
   const queue = useMemo(
-    () => (shuffle ? shuffleListenQueue(expanded, { weights }) : expanded),
-    [expanded, shuffle, weights],
+    () =>
+      shuffle
+        ? // Owner 12-30 (bug-1): with Alternate on the shuffle keeps each
+          // word's Latin/English pair together (weighted-random UNIT blocks),
+          // so the stream alternates languages and speaks both — the scattered
+          // entry order read as "only plays the first language".
+          shuffleListenQueue(expanded, { weights, alternateLanguages: alternate })
+        : expanded,
+    [expanded, shuffle, weights, alternate],
   );
   const player = useMemo(
     () =>
@@ -150,6 +157,51 @@ export default function AudioPlayerScreen({
   useEffect(() => {
     void ensureNeuralVoiceLoaded();
   }, []);
+  // Owner 12-30 (bug-2: "sometimes … in the old robotic voice"): Play used to
+  // start the queue immediately, so while the ~92 MB neural voice was still
+  // landing the early items rode the silent fallback chain (in-house synth /
+  // browser ladder). Play now AWAITS the neural voice first — bounded, since
+  // the screen-open preload usually has it well on its way and a dead network
+  // must not trap the button — then starts; the silent chain still covers a
+  // load that fails or misses the cap, and items pick the neural voice up as
+  // soon as it lands.
+  const NEURAL_VOICE_WAIT_MS = 10_000;
+  const [preparingVoice, setPreparingVoice] = useState(false);
+  const playerRef = useRef(player);
+  playerRef.current = player;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const handlePlay = useCallback(() => {
+    if (preparingVoice) return;
+    if (state.playing && !state.paused) {
+      player.pause();
+      return;
+    }
+    if (state.paused) {
+      player.resume();
+      return;
+    }
+    if (isNeuralVoiceReady()) {
+      player.start();
+      return;
+    }
+    setPreparingVoice(true);
+    const wait = Promise.race([
+      ensureNeuralVoiceLoaded(),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), NEURAL_VOICE_WAIT_MS)),
+    ]);
+    void wait
+      .catch(() => false)
+      .then(() => {
+        if (!mountedRef.current) return;
+        setPreparingVoice(false);
+        playerRef.current.start();
+      });
+  }, [preparingVoice, state.playing, state.paused, player]);
   const current = queue.items[state.currentItemIndex];
   const cycle = queue.cycles[state.currentItemIndex] ?? 1;
   // Export estimates (owner: "offer the choice with the file-size estimate"):
@@ -310,7 +362,9 @@ export default function AudioPlayerScreen({
             </div>
             {shuffle && (
               <p className="text-xs text-gray-500">
-                Shuffled: words you have missed come earlier, and no word plays twice in a row.
+                {alternate
+                  ? "Shuffled: words you have missed come earlier, and every word still speaks its English right after the Latin — the languages alternate throughout."
+                  : "Shuffled: words you have missed come earlier, and no word plays twice in a row."}
               </p>
             )}
             <div className="my-8 text-center">
@@ -330,16 +384,16 @@ export default function AudioPlayerScreen({
             </div>
             <div className="flex justify-center gap-3">
               <button
-                onClick={() =>
-                  state.playing && !state.paused
-                    ? player.pause()
-                    : state.paused
-                      ? player.resume()
-                      : player.start()
-                }
+                onClick={handlePlay}
                 className="rounded-xl bg-burgundy-800 px-8 py-4 text-xl font-black text-white"
               >
-                {state.playing && !state.paused ? "⏸ Pause" : state.paused ? "▶ Resume" : "▶ Play"}
+                {preparingVoice
+                  ? "⏳ Voice…"
+                  : state.playing && !state.paused
+                    ? "⏸ Pause"
+                    : state.paused
+                      ? "▶ Resume"
+                      : "▶ Play"}
               </button>
               <button
                 onClick={player.stop}
